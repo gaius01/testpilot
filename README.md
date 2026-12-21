@@ -4,7 +4,7 @@ TestPilot is a lightweight QA tool for organising test cases, running them, reco
 
 It is a portfolio project. It shows a complete QA workflow (**test design → execution → defect reporting → regression/retest → reporting**) in a small, maintainable codebase with its own automated tests.
 
-**Live app: https://gaius01.github.io/testpilot/**: create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
+**Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
 [![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)
 
