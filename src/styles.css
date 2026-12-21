@@ -197,3 +197,29 @@ input, select, textarea { font: inherit; color: inherit; }
   .form-grid { grid-template-columns: 1fr; }
 }
 .table td:first-child { white-space: nowrap; }
+
+/* account & sign-in */
+.account { margin-top: auto; display: grid; gap: 4px; padding: 10px 6px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 12px; }
+.account-email { color: #fff; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-mode { color: #fff; font-weight: 600; }
+.account-note { opacity: .7; }
+.account .btn { justify-self: start; margin-top: 4px; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.link-btn:hover { text-decoration: underline; }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: linear-gradient(160deg, var(--brand) 0%, var(--brand-2) 100%); }
+.auth-page > .muted { color: #dbe5f1; }
+.auth-card { width: 100%; max-width: 400px; background: var(--panel); border-radius: 12px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,.2); display: grid; gap: 10px; }
+.auth-card h1 { margin-top: 8px; }
+.auth-card p { margin: 0; }
+.auth-brand { color: var(--brand); padding: 0; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form .field { display: grid; gap: 4px; }
+.auth-form .label { font-weight: 600; font-size: 13px; }
+.auth-form input { border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; }
+.auth-form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.auth-form .btn { padding: 9px 13px; }
+.auth-msg { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.auth-msg.error { background: #fef2f2; color: #b91c1c; }
+.auth-msg.info { background: #eff6ff; color: #1d4ed8; }
+.auth-links { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.auth-demo { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 16px; display: grid; gap: 6px; justify-items: center; text-align: center; }

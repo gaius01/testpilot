@@ -1,12 +1,12 @@
 # TestPilot – Test Case Management and Execution Tool
 
-TestPilot is a lightweight QA tool for organising test cases, running them, recording results, tracking defects and producing test reports. It runs entirely in the browser and needs no server or account.
+TestPilot is a lightweight QA tool for organising test cases, running them, recording results, tracking defects and producing test reports. Sign in to keep your projects in a real database (Supabase, with per-user security rules), or try the demo with no account.
 
 It is a portfolio project. It shows a complete QA workflow (**test design → execution → defect reporting → regression/retest → reporting**) in a small, maintainable codebase with its own automated tests.
 
-**Live demo: https://gaius01.github.io/testpilot/**: opens with a sample project loaded. Your changes are saved only in your own browser.
+**Live app: https://gaius01.github.io/testpilot/**: create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)
 
 ---
 
@@ -20,7 +20,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 | **Defects** | After a failure, raise a defect pre-filled from the test case and the failed run. Fields: Bug ID, title, description, module, preconditions, steps to reproduce, expected/actual result, severity, priority, environment, evidence, status. Link defects to test cases. Filter by module, severity, priority and status. |
 | **Dashboard** | Total, Passed, Failed, Blocked and Not Executed counts, execution progress, pass rate, defects raised and severity breakdown, plus a per-module table. Filter by module, priority, test type and execution status. |
 | **Reports** | Export test cases to Excel. Export execution results to Excel (Summary, Execution Results, Execution History and Defects sheets). Preview or download a readable HTML report, view execution history and copy a plain-text summary. |
-| **Data** | Saved automatically to browser storage. Download a JSON backup, restore from a backup, or reset to the sample data. |
+| **Accounts and data** | Email sign-up with confirmation, sign-in and password reset. Each account has a private workspace saved to the database as you work, and evidence files go to private file storage (up to 10 MB). Download a JSON backup, restore from a backup, or load the sample data. |
 
 ## Getting started
 
@@ -30,6 +30,15 @@ Requirements: **Node.js 20+** (developed on Node 22).
 npm install
 npm run dev          # start the app at http://localhost:5173
 ```
+
+Without Supabase settings the app runs in **browser-only mode** (data in `localStorage`, no sign-in). To use a Supabase backend, create `.env.local`:
+
+```bash
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<publishable / anon key>   # public key; never the service_role/secret key
+```
+
+and apply the schema with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`. The migration in `supabase/migrations/` creates the tables, constraints, row level security policies and the private `evidence` storage bucket.
 
 On first launch the app loads a realistic sample project (see below) so every screen has data to explore. Use **Reports → Data backup → Reset to sample data** to restore it at any time.
 
@@ -88,7 +97,7 @@ These rules are applied in one place ([`src/domain/metrics.ts`](src/domain/metri
 | A defect's linked test case must belong to the same project. A linked execution must be a **Failed** run of that test case. | `operations.ts` |
 | Recording a result never modifies the test case: runs are stored as separate records. | `operations.ts` |
 | Deleting a test case deletes its runs but keeps its defects (unlinked). Deleting a project removes everything in it. | `operations.ts` |
-| Evidence files are limited to 750 KB, because they are stored inside browser storage. | `validation.ts` |
+| Evidence files are limited to 10 MB when signed in (private file storage) and 750 KB in demo mode (browser storage). | `validation.ts` |
 | Unreadable stored data is backed up and ignored rather than crashing the app. A full browser storage produces a visible error. | `persistence.ts` |
 | All user text in the HTML report is HTML-escaped (tested with script-injection payloads). | `htmlReport.ts` |
 
@@ -105,30 +114,35 @@ src/
     ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
   store/
     operations.ts      Validated state transitions (save/delete project, case, run, defect)
-    persistence.ts     localStorage load/save with corruption recovery
+    persistence.ts     localStorage load/save with corruption recovery (demo / browser-only mode)
+    remote.ts          Supabase sync: row mapping, change diffing, evidence storage
   services/
     excelExport.ts     ExcelJS workbooks (loaded on demand)
     htmlReport.ts      Self-contained HTML report
+    supabase.ts        Supabase client (only when configured)
   data/sample.ts       ShopEase sample project
   ui/
-    store.tsx          React context: applies operations, persists, notifications
+    Root.tsx           Sign-in / sign-up / password reset, demo mode, workspace loading
+    store.tsx          React context: applies operations, persists or syncs, notifications
     App.tsx            Layout, navigation, project form
     components.tsx     Form fields, modal, badges, evidence upload
     pages/             Overview, TestCases, Execution, Defects, Reports
 tests/                 Vitest + Testing Library
 scripts/               Sample output generator
+supabase/migrations/   Database schema, constraints, row level security, storage bucket
 ```
 
 **Design decisions**
 
 - **Pure domain layer.** All rules live in plain functions that take data and return new data or validation errors. The UI and the tests run the same code, so the tests check real behaviour rather than a mock.
 - **Runs are kept separate from test cases.** The test case is the specification and each execution is an immutable-by-default record of one run. Execution history and retest tracking come from this design without extra work.
-- **Local persistence.** `localStorage` holds a single versioned JSON document. That suits a single-tester tool; a JSON backup handles moving data between machines.
+- **One state model, two storage back ends.** The UI always works on one in-memory snapshot using the same validated operations. In demo mode the snapshot is saved to `localStorage`. When signed in, each change is compared with the last state the server confirmed, and only the changed rows are sent: deletes first, then saves with parents before children. If a save fails, the app reloads the server's data and tells the user.
+- **Security in the database, not the browser.** Every row has an owner, and row level security policies limit each user to their own rows and evidence folder. The database also enforces the core QA rules (allowed statuses, unique Test Case and Bug IDs per project, Failed/Blocked runs need an actual result, Blocked runs need a reason). The browser key is the public publishable key.
 - **Small dependency footprint.** The only runtime dependencies are React and ExcelJS. ExcelJS is code-split and loads only when an export is requested.
 
 ## Automated tests
 
-`npm test` runs **83 tests** in 7 suites:
+`npm test` runs **92 tests** in 8 suites:
 
 | Suite | Covers |
 |---|---|
@@ -138,8 +152,9 @@ scripts/               Sample output generator
 | `sample.test.ts` | Every sample record passes the same validation as user input; IDs are unique and links are consistent |
 | `persistence.test.ts` | Round-trip, first launch, corrupt-data recovery, missing collections, full storage |
 | `exports.test.ts` | Writes the Excel files and reads them back to check sheet names, **exact column headings**, row counts, status counts and specific values. HTML report status sections, empty project, escaping |
+| `remote.test.ts` | Database row mapping round-trips for all sample data, change diffing (only changed rows are sent), cascade/unlink diffs, delete-then-save ordering, evidence clean-up, loading |
 | `ui.test.tsx` | Dashboard figures and filters, empty states, test case validation and duplicate ID in the form, edit flow, execution status validation, Failed run → raise linked defect workflow, defect filters, reports page |
 
 ## Scope
 
-This is deliberately a focused, single-user QA tool. It has no authentication, team collaboration, server, or billing. Evidence attachments are stored in the browser, so they are size-limited. Use the JSON backup to keep or move data.
+This is deliberately a focused QA tool: each account is a private, single-tester workspace. It has simple email sign-in, but no team collaboration, roles or billing.

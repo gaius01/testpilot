@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { MAX_EVIDENCE_BYTES } from '../domain/validation';
+import { evidenceLimit, formatBytes } from '../domain/validation';
+import { describeError } from '../store/remote';
+import { useStore } from './store';
 import type { Attachment } from '../domain/types';
 
 export function Field({
@@ -124,9 +126,13 @@ export function readFileAsAttachment(file: File): Promise<Attachment> {
 }
 
 export function EvidenceInput({ value, onChange, error }: { value?: Attachment; onChange: (a?: Attachment) => void; error?: string }) {
+  const { uploadEvidence } = useStore();
   const [localError, setLocalError] = useState<string>();
+  const [uploading, setUploading] = useState(false);
+  const limit = evidenceLimit(Boolean(uploadEvidence));
+  const where = uploadEvidence ? 'stored securely in your account' : 'stored in this browser';
   return (
-    <Field label="Evidence attachment" error={error ?? localError} hint={`Screenshot, log or file up to ${Math.round(MAX_EVIDENCE_BYTES / 1024)} KB (stored in the browser)`} wide>
+    <Field label="Evidence attachment" error={error ?? localError} hint={`Screenshot, log or file up to ${formatBytes(limit)} (${where})`} wide>
       {(id) => (
         <div className="evidence">
           {value ? (
@@ -134,6 +140,8 @@ export function EvidenceInput({ value, onChange, error }: { value?: Attachment; 
               <EvidenceLink a={value} />
               <button type="button" className="icon-btn" aria-label="Remove evidence" onClick={() => onChange(undefined)}>×</button>
             </span>
+          ) : uploading ? (
+            <span className="muted">Uploading…</span>
           ) : (
             <input
               id={id}
@@ -143,12 +151,20 @@ export function EvidenceInput({ value, onChange, error }: { value?: Attachment; 
                 const f = e.target.files?.[0];
                 e.target.value = '';
                 if (!f) return;
-                if (f.size > MAX_EVIDENCE_BYTES) {
-                  setLocalError(`"${f.name}" is ${Math.round(f.size / 1024)} KB – the limit is ${Math.round(MAX_EVIDENCE_BYTES / 1024)} KB`);
+                if (f.size > limit) {
+                  setLocalError(`"${f.name}" is ${formatBytes(f.size)} – the limit is ${formatBytes(limit)}`);
                   return;
                 }
                 setLocalError(undefined);
-                onChange(await readFileAsAttachment(f));
+                if (!uploadEvidence) return onChange(await readFileAsAttachment(f));
+                setUploading(true);
+                try {
+                  onChange(await uploadEvidence(f));
+                } catch (err) {
+                  setLocalError(`Upload failed: ${describeError(err)}`);
+                } finally {
+                  setUploading(false);
+                }
               }}
             />
           )}
@@ -159,10 +175,19 @@ export function EvidenceInput({ value, onChange, error }: { value?: Attachment; 
 }
 
 export function EvidenceLink({ a }: { a: Attachment }) {
+  const { openEvidence } = useStore();
+  const title = `${a.name} (${formatBytes(a.size)})`;
+  if (a.dataUrl) {
+    return (
+      <a href={a.dataUrl} download={a.name} target="_blank" rel="noreferrer" title={title}>
+        📎 {a.name}
+      </a>
+    );
+  }
   return (
-    <a href={a.dataUrl} download={a.name} target="_blank" rel="noreferrer" title={`${a.name} (${Math.round(a.size / 1024)} KB)`}>
+    <button type="button" className="link-btn" title={title} onClick={() => openEvidence(a)}>
       📎 {a.name}
-    </a>
+    </button>
   );
 }
 

@@ -1,0 +1,197 @@
+// Supabase persistence. The app keeps working on an in-memory AppData snapshot with the
+// same pure, validated operations as before; this module turns the difference between the
+// last snapshot the server confirmed and the current one into row upserts and deletes.
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { emptyData, type AppData, type Attachment } from '../domain/types';
+import { uid } from '../domain/ids';
+
+type Row = Record<string, unknown>;
+type AnyRecord = Record<string, unknown>;
+type Collection = 'projects' | 'testCases' | 'executions' | 'defects';
+
+interface TableSpec {
+  table: string;
+  key: Collection;
+  fields: string[];
+  /** Fields that may be absent; stored as SQL null. Every other missing field is stored as ''. */
+  optional: string[];
+  timestamps: string[];
+}
+
+/** Parents before children: the order rows are saved in (deletes run in reverse). */
+export const TABLES: TableSpec[] = [
+  {
+    table: 'projects',
+    key: 'projects',
+    fields: ['id', 'name', 'description', 'modules', 'createdAt'],
+    optional: [],
+    timestamps: ['createdAt'],
+  },
+  {
+    table: 'test_cases',
+    key: 'testCases',
+    fields: ['id', 'projectId', 'caseId', 'module', 'feature', 'scenario', 'preconditions', 'steps', 'testData', 'expectedResult', 'priority', 'type', 'status', 'createdAt', 'updatedAt'],
+    optional: [],
+    timestamps: ['createdAt', 'updatedAt'],
+  },
+  {
+    table: 'executions',
+    key: 'executions',
+    fields: ['id', 'projectId', 'testCaseId', 'status', 'actualResult', 'notes', 'tester', 'executedOn', 'recordedAt', 'updatedAt', 'evidence'],
+    optional: ['evidence'],
+    timestamps: ['recordedAt', 'updatedAt'],
+  },
+  {
+    table: 'defects',
+    key: 'defects',
+    fields: ['id', 'projectId', 'bugId', 'title', 'description', 'module', 'preconditions', 'stepsToReproduce', 'expectedResult', 'actualResult', 'severity', 'priority', 'environment', 'status', 'evidence', 'testCaseId', 'executionId', 'createdAt', 'updatedAt'],
+    optional: ['evidence', 'testCaseId', 'executionId'],
+    timestamps: ['createdAt', 'updatedAt'],
+  },
+];
+
+export const EVIDENCE_BUCKET = 'evidence';
+const PAGE_SIZE = 1000;
+const WRITE_CHUNK = 500;
+
+export const toSnake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+/** App record -> database row (only known columns, so stray keys in imported files are ignored). */
+export function toRow(spec: TableSpec, rec: AnyRecord, userId: string): Row {
+  const row: Row = { user_id: userId };
+  for (const f of spec.fields) {
+    const v = rec[f];
+    row[toSnake(f)] = v === undefined || v === null ? (spec.optional.includes(f) ? null : '') : v;
+  }
+  return row;
+}
+
+/** Database row -> app record. SQL nulls become absent optional fields; timestamps become ISO strings. */
+export function fromRow(spec: TableSpec, row: Row): AnyRecord {
+  const rec: AnyRecord = {};
+  for (const f of spec.fields) {
+    const v = row[toSnake(f)];
+    if (v === null || v === undefined) {
+      if (!spec.optional.includes(f)) rec[f] = '';
+      continue;
+    }
+    rec[f] = spec.timestamps.includes(f) ? new Date(v as string).toISOString() : v;
+  }
+  return rec;
+}
+
+export interface TableChanges {
+  table: string;
+  upserts: Row[];
+  deletes: string[];
+}
+
+/** Rows to write and ids to delete so the server matches `next`, given it currently matches `prev`. */
+export function diffData(prev: AppData, next: AppData, userId: string): TableChanges[] {
+  return TABLES.map((spec) => {
+    const before = new Map<string, string>();
+    for (const r of prev[spec.key] as unknown as AnyRecord[]) before.set(String(r.id), JSON.stringify(toRow(spec, r, userId)));
+    const upserts: Row[] = [];
+    const seen = new Set<string>();
+    for (const r of next[spec.key] as unknown as AnyRecord[]) {
+      const row = toRow(spec, r, userId);
+      seen.add(String(r.id));
+      if (before.get(String(r.id)) !== JSON.stringify(row)) upserts.push(row);
+    }
+    const deletes = [...before.keys()].filter((id) => !seen.has(id));
+    return { table: spec.table, upserts, deletes };
+  });
+}
+
+/** Evidence files referenced by the data (signed-in uploads only). */
+export function evidencePaths(data: AppData): Set<string> {
+  const paths = new Set<string>();
+  for (const x of [...data.executions, ...data.defects]) if (x.evidence?.path) paths.add(x.evidence.path);
+  return paths;
+}
+
+const chunks = <T,>(list: T[], size: number) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+/** Turn a Postgres / PostgREST error into something a tester can act on. */
+export function describeError(e: unknown): string {
+  const err = e as { code?: string; message?: string };
+  if (err?.code === '23505') return 'that ID already exists';
+  if (err?.code === '23503') return 'a linked record no longer exists';
+  if (err?.code === '23514') return 'a required field is missing or invalid';
+  if (err?.message?.includes('Failed to fetch')) return 'you appear to be offline';
+  return err?.message ?? String(e);
+}
+
+export class RemoteBackend {
+  constructor(
+    private readonly client: SupabaseClient,
+    readonly userId: string,
+  ) {}
+
+  /** Load the signed-in user's whole workspace. */
+  async load(): Promise<AppData> {
+    const data = emptyData();
+    for (const spec of TABLES) {
+      const rows: Row[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data: page, error } = await this.client
+          .from(spec.table)
+          .select('*')
+          .order('id')
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) throw error;
+        rows.push(...(page as Row[]));
+        if (page.length < PAGE_SIZE) break;
+      }
+      (data[spec.key] as unknown as AnyRecord[]) = rows.map((r) => fromRow(spec, r));
+    }
+    return data;
+  }
+
+  /** Make the server match `next`. Returns the number of rows changed. */
+  async push(prev: AppData, next: AppData): Promise<number> {
+    const changes = diffData(prev, next, this.userId);
+    let count = 0;
+    // Deletes first (children before parents), so a deleted ID can be reused straight away.
+    for (const c of [...changes].reverse()) {
+      for (const ids of chunks(c.deletes, WRITE_CHUNK)) {
+        const { error } = await this.client.from(c.table).delete().in('id', ids);
+        if (error) throw error;
+        count += ids.length;
+      }
+    }
+    // Then saves, parents before children, so links always point at existing rows.
+    for (const c of changes) {
+      for (const rows of chunks(c.upserts, WRITE_CHUNK)) {
+        const { error } = await this.client.from(c.table).upsert(rows, { onConflict: 'user_id,id' });
+        if (error) throw error;
+        count += rows.length;
+      }
+    }
+    // Tidy up evidence files that nothing refers to any more. Failure here is harmless.
+    const stillUsed = evidencePaths(next);
+    const orphans = [...evidencePaths(prev)].filter((p) => !stillUsed.has(p));
+    if (orphans.length) await this.client.storage.from(EVIDENCE_BUCKET).remove(orphans).catch(() => undefined);
+    return count;
+  }
+
+  /** Upload an evidence file to the user's private folder. */
+  async uploadEvidence(file: File): Promise<Attachment> {
+    const safe = file.name.replace(/[^\w.-]+/g, '_').slice(-80) || 'evidence';
+    const path = `${this.userId}/${uid()}/${safe}`;
+    const type = file.type || 'application/octet-stream';
+    const { error } = await this.client.storage.from(EVIDENCE_BUCKET).upload(path, file, { contentType: type, upsert: false });
+    if (error) throw error;
+    return { name: file.name, type, size: file.size, path };
+  }
+
+  /** Short-lived link to a private evidence file. */
+  async evidenceUrl(a: Attachment): Promise<string> {
+    if (!a.path) throw new Error('This attachment is not stored on the server');
+    const { data, error } = await this.client.storage.from(EVIDENCE_BUCKET).createSignedUrl(a.path, 300, a.type.startsWith('image/') ? undefined : { download: a.name });
+    if (error) throw error;
+    return data.signedUrl;
+  }
+}

@@ -17,7 +17,13 @@ export type ValidationErrors = Record<string, string>;
 
 export const isValid = (errors: ValidationErrors) => Object.keys(errors).length === 0;
 
+/** Evidence kept in browser storage (demo mode). */
 export const MAX_EVIDENCE_BYTES = 750 * 1024;
+/** Evidence uploaded to Supabase Storage (signed-in mode). */
+export const MAX_CLOUD_EVIDENCE_BYTES = 10 * 1024 * 1024;
+
+export const evidenceLimit = (cloud: boolean) => (cloud ? MAX_CLOUD_EVIDENCE_BYTES : MAX_EVIDENCE_BYTES);
+export const formatBytes = (n: number) => (n >= 1024 * 1024 ? `${Math.round((n / 1024 / 1024) * 10) / 10} MB` : `${Math.round(n / 1024)} KB`);
 export const CASE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -103,8 +109,9 @@ export function validateTestCase(
 
 export function validateEvidence(file: Attachment | undefined): string | undefined {
   if (!file) return undefined;
-  if (file.size > MAX_EVIDENCE_BYTES) {
-    return `Evidence must be ${Math.round(MAX_EVIDENCE_BYTES / 1024)} KB or smaller (it is stored in the browser)`;
+  const cloud = Boolean(file.path);
+  if (file.size > evidenceLimit(cloud)) {
+    return `Evidence must be ${formatBytes(evidenceLimit(cloud))} or smaller${cloud ? '' : ' (it is stored in the browser)'}`;
   }
   return undefined;
 }

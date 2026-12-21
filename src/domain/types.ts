@@ -53,8 +53,10 @@ export interface Attachment {
   name: string;
   type: string;
   size: number;
-  /** Base64 data URL so evidence can live in local storage. */
-  dataUrl: string;
+  /** Base64 data URL: demo mode keeps evidence in browser storage. */
+  dataUrl?: string;
+  /** Path in the private Supabase "evidence" bucket: signed-in mode. */
+  path?: string;
 }
 
 export interface Project {

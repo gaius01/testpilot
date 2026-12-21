@@ -1,9 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sampleData, SAMPLE_PROJECT_ID } from '../data/sample';
-import type { AppData, Project } from '../domain/types';
+import type { AppData, Attachment, Project } from '../domain/types';
 import type { ValidationErrors } from '../domain/validation';
 import type { OpResult } from '../store/operations';
 import { loadData, parseData, saveData } from '../store/persistence';
+import { describeError, type RemoteBackend } from '../store/remote';
+
+/** Who the data belongs to. Without an account the app runs purely in this browser. */
+export type Account =
+  | { kind: 'cloud'; email: string; backend: RemoteBackend; signOut: () => void }
+  | { kind: 'demo'; exit: () => void };
 
 export interface Toast {
   id: number;
@@ -22,6 +28,13 @@ interface StoreValue {
   update: (fn: (d: AppData) => AppData, message?: string) => void;
   replaceAll: (d: AppData, message: string) => void;
   importJson: (json: string) => string | undefined;
+  account?: Account;
+  /** True while changes are still being sent to the server. */
+  saving: boolean;
+  /** Signed-in mode: upload evidence to storage. Undefined in browser-only mode. */
+  uploadEvidence?: (file: File) => Promise<Attachment>;
+  /** Open an evidence file (data URL, or a signed link for stored files). */
+  openEvidence: (a: Attachment) => void;
   toasts: Toast[];
   notify: (text: string, kind?: Toast['kind']) => void;
   dismiss: (id: number) => void;
@@ -37,7 +50,8 @@ function initialState(): { data: AppData; warning?: string } {
   return { data: loaded.data, warning: loaded.error };
 }
 
-export function StoreProvider({ children, initialData }: { children: ReactNode; initialData?: AppData }) {
+export function StoreProvider({ children, initialData, account }: { children: ReactNode; initialData?: AppData; account?: Account }) {
+  const cloud = account?.kind === 'cloud' ? account : undefined;
   const init = useRef(initialData ? { data: initialData } : initialState());
   const [data, setData] = useState<AppData>(init.current.data);
   const [projectId, setProjectIdState] = useState<string>(() => {
@@ -65,11 +79,72 @@ export function StoreProvider({ children, initialData }: { children: ReactNode; 
     if (init.current.warning) notify(init.current.warning, 'error');
   }, [notify]);
 
-  // Persist on every change; surface quota errors instead of failing silently.
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  // Signed-in mode: the last state the server confirmed, and a queue so saves run in order.
+  const synced = useRef<AppData>(init.current.data);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const [pending, setPending] = useState(0);
+
+  // Persist on every change; surface errors instead of failing silently.
   useEffect(() => {
-    const err = saveData(data);
-    if (err) notify(err, 'error');
-  }, [data, notify]);
+    if (!cloud) {
+      const err = saveData(data);
+      if (err) notify(err, 'error');
+      return;
+    }
+    if (data === synced.current) return;
+    setPending((n) => n + 1);
+    queue.current = queue.current.then(async () => {
+      // Send whatever is current when this turn comes, so rapid edits are batched.
+      const target = dataRef.current;
+      try {
+        await cloud.backend.push(synced.current, target);
+        synced.current = target;
+      } catch (e) {
+        notify(`Could not save to the server: ${describeError(e)}. Your latest saved data has been reloaded.`, 'error');
+        try {
+          const fresh = await cloud.backend.load();
+          synced.current = fresh;
+          dataRef.current = fresh;
+          setData(fresh);
+        } catch {
+          notify('Could not reach the server. Check your connection and reload the page.', 'error');
+        }
+      } finally {
+        setPending((n) => n - 1);
+      }
+    });
+  }, [data, notify, cloud]);
+
+  // Warn before closing the tab while changes are still being saved.
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending]);
+
+  const openEvidence = useCallback(
+    (a: Attachment) => {
+      if (a.dataUrl) {
+        window.open(a.dataUrl, '_blank', 'noopener');
+        return;
+      }
+      if (!cloud) return notify('This file is only available when signed in.', 'error');
+      // Open the tab now (inside the click) so pop-up blockers allow it, then point it at the file.
+      const tab = window.open('', '_blank');
+      cloud.backend.evidenceUrl(a).then(
+        (url) => (tab ? (tab.location.href = url) : window.location.assign(url)),
+        (e) => {
+          tab?.close();
+          notify(`Could not open "${a.name}": ${describeError(e)}`, 'error');
+        },
+      );
+    },
+    [cloud, notify],
+  );
 
   // Keep the selected project valid when projects are added or removed.
   useEffect(() => {
@@ -84,9 +159,6 @@ export function StoreProvider({ children, initialData }: { children: ReactNode; 
       /* ignore */
     }
   }, []);
-
-  const dataRef = useRef(data);
-  dataRef.current = data;
 
   const apply = useCallback<StoreValue['apply']>(
     (op, successMessage) => {
@@ -143,11 +215,15 @@ export function StoreProvider({ children, initialData }: { children: ReactNode; 
       update,
       replaceAll,
       importJson,
+      account,
+      saving: pending > 0,
+      uploadEvidence: cloud ? (f: File) => cloud.backend.uploadEvidence(f) : undefined,
+      openEvidence,
       toasts,
       notify,
       dismiss,
     }),
-    [data, projectId, setProjectId, apply, update, replaceAll, importJson, toasts, notify, dismiss],
+    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, toasts, notify, dismiss],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

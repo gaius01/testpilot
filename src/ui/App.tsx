@@ -31,7 +31,7 @@ const pageFromHash = (): PageKey => {
 };
 
 export function App() {
-  const { data, project, projectId, setProjectId, toasts, dismiss } = useStore();
+  const { data, project, projectId, setProjectId, toasts, dismiss, account, saving } = useStore();
   const [page, setPage] = useState<PageKey>(pageFromHash);
   const [focus, setFocus] = useState<NavTarget | null>(null);
   const [creating, setCreating] = useState(false);
@@ -79,7 +79,7 @@ export function App() {
             </a>
           ))}
         </nav>
-        <div className="sidebar-foot">Data is stored locally in this browser.</div>
+        <AccountBox account={account} saving={saving} />
       </aside>
       <main className="content">{body}</main>
       {creating && <ProjectForm onClose={() => setCreating(false)} />}
@@ -88,6 +88,26 @@ export function App() {
           <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>{t.text}</div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function AccountBox({ account, saving }: { account: ReturnType<typeof useStore>['account']; saving: boolean }) {
+  if (!account) return <div className="sidebar-foot">Data is stored locally in this browser.</div>;
+  if (account.kind === 'demo') {
+    return (
+      <div className="account">
+        <div className="account-mode">Demo mode</div>
+        <div className="account-note">Changes stay in this browser.</div>
+        <button className="btn small" onClick={account.exit}>Sign in to save your work</button>
+      </div>
+    );
+  }
+  return (
+    <div className="account">
+      <div className="account-email" title={account.email}>{account.email}</div>
+      <div className="account-note" role="status">{saving ? 'Saving…' : 'All changes saved'}</div>
+      <button className="btn small" onClick={account.signOut}>Sign out</button>
     </div>
   );
 }

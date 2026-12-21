@@ -7,7 +7,8 @@ import { useStore } from '../store';
 import { Badge, ConfirmDelete, Empty, FilterSelect, downloadBlob } from '../components';
 
 export function Reports() {
-  const { data, projectId, notify, importJson, replaceAll } = useStore();
+  const { data, projectId, notify, importJson, replaceAll, account } = useStore();
+  const cloud = account?.kind === 'cloud';
   const report = useMemo(() => buildReport(data, projectId), [data, projectId]);
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -117,7 +118,11 @@ export function Reports() {
 
       <section className="panel">
         <h2>Data backup</h2>
-        <p className="muted">All data lives in this browser’s local storage. Download a backup to move it to another machine or keep a copy.</p>
+        <p className="muted">
+          {cloud
+            ? 'Your data is saved to your TestPilot account. Download a backup to keep an offline copy, or restore one to replace everything in your account.'
+            : 'All data lives in this browser’s local storage. Download a backup to move it to another machine or keep a copy.'}
+        </p>
         <div className="actions">
           <button className="btn" onClick={() => downloadBlob(JSON.stringify(data, null, 2), `testpilot-backup_${todayIso()}.json`, 'application/json')}>Download backup (.json)</button>
           <button className="btn" onClick={() => fileInput.current?.click()}>Restore from backup…</button>
@@ -134,7 +139,11 @@ export function Reports() {
               if (err) notify(err, 'error');
             }}
           />
-          <ConfirmDelete label="Reset to sample data" what="ALL current data and reload the sample project" onConfirm={() => replaceAll(sampleData(), 'Sample data restored')} />
+          <ConfirmDelete
+            label={cloud ? 'Replace with sample data' : 'Reset to sample data'}
+            what={cloud ? 'ALL data in your account and load the sample project' : 'ALL current data and reload the sample project'}
+            onConfirm={() => replaceAll(sampleData(), 'Sample data loaded')}
+          />
         </div>
       </section>
 
