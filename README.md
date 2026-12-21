@@ -4,7 +4,9 @@ TestPilot is a lightweight QA tool for organising test cases, running them, reco
 
 It is a portfolio project. It shows a complete QA workflow (**test design → execution → defect reporting → regression/retest → reporting**) in a small, maintainable codebase with its own automated tests.
 
-![Stack](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+**Live demo: https://gaius01.github.io/testpilot/**: opens with a sample project loaded. Your changes are saved only in your own browser.
+
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
 
 ---
 
@@ -40,6 +42,8 @@ On first launch the app loads a realistic sample project (see below) so every sc
 | `npm run build` | Type-check and build a production bundle to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run samples` | Regenerate the sample exports in `samples/` |
+
+Every push to `main` runs the typecheck, the test suite and the build in GitHub Actions, then deploys to GitHub Pages only if they all pass.
 
 ## Sample project and deliverables
 
