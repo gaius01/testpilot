@@ -1,0 +1,141 @@
+# TestPilot – Test Case Management and Execution Tool
+
+TestPilot is a lightweight QA tool for organising test cases, running them, recording results, tracking defects and producing test reports. It runs entirely in the browser and needs no server or account.
+
+It is a portfolio project. It shows a complete QA workflow (**test design → execution → defect reporting → regression/retest → reporting**) in a small, maintainable codebase with its own automated tests.
+
+![Stack](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-83%20passing-brightgreen)
+
+---
+
+## Features
+
+| Area | What you can do |
+|---|---|
+| **Projects** | Create, edit and delete test projects with descriptions. Organise test cases by module/feature. See case counts per project and per module. |
+| **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
+| **Execution** | Execute a test case beside its read-only definition. Record Actual Result, status (**Passed / Failed / Blocked**), tester notes, execution date, tester and an evidence attachment. Edit or delete individual runs. Every run is kept as history. |
+| **Defects** | After a failure, raise a defect pre-filled from the test case and the failed run. Fields: Bug ID, title, description, module, preconditions, steps to reproduce, expected/actual result, severity, priority, environment, evidence, status. Link defects to test cases. Filter by module, severity, priority and status. |
+| **Dashboard** | Total, Passed, Failed, Blocked and Not Executed counts, execution progress, pass rate, defects raised and severity breakdown, plus a per-module table. Filter by module, priority, test type and execution status. |
+| **Reports** | Export test cases to Excel. Export execution results to Excel (Summary, Execution Results, Execution History and Defects sheets). Preview or download a readable HTML report, view execution history and copy a plain-text summary. |
+| **Data** | Saved automatically to browser storage. Download a JSON backup, restore from a backup, or reset to the sample data. |
+
+## Getting started
+
+Requirements: **Node.js 20+** (developed on Node 22).
+
+```bash
+npm install
+npm run dev          # start the app at http://localhost:5173
+```
+
+On first launch the app loads a realistic sample project (see below) so every screen has data to explore. Use **Reports → Data backup → Reset to sample data** to restore it at any time.
+
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm test` | Run the automated test suite once (Vitest) |
+| `npm run test:watch` | Run the tests in watch mode |
+| `npm run typecheck` | Type-check the whole project in strict mode |
+| `npm run build` | Type-check and build a production bundle to `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm run samples` | Regenerate the sample exports in `samples/` |
+
+## Sample project and deliverables
+
+The built-in sample is **ShopEase Web Store – Release 2.4**, an e-commerce release tested over two cycles: an initial run on 1–5 Dec, then a regression/retest cycle on 10–15 Dec after fixes were deployed.
+
+- **25 test cases** across 6 modules: Authentication, Product Search, Shopping Cart, Checkout, Payments API and User Profile. They cover Functional, Regression, Smoke, Integration, Negative, API and UI testing, including a security check and a deprecated case.
+- **26 executions**, including retests where the result changes. For example, TC-CART-002 failed and then passed after its bug was fixed, while TC-CHK-001 failed again on the retest.
+- **7 defects** at every severity, in statuses from New to Closed. They include one exploratory defect with no linked test case.
+
+Pre-generated outputs are in [`samples/`](samples/):
+
+| File | Contents |
+|---|---|
+| `ShopEase_test-cases.xlsx` | Test case export |
+| `ShopEase_execution-results.xlsx` | Summary, results, history and defects workbook |
+| `ShopEase_execution-report.html` | HTML test execution report (open in any browser) |
+| `ShopEase_execution-summary.txt` | Plain-text summary for status emails |
+| `testpilot-sample-backup.json` | Full data set; can be restored via **Reports → Restore from backup** |
+
+## How results are calculated
+
+These rules are applied in one place ([`src/domain/metrics.ts`](src/domain/metrics.ts)) and reused by the dashboard, the Excel exports and the HTML report, so every output shows the same numbers.
+
+- **A case's execution status is its latest run.** "Latest" is decided by the execution date, then by the time the run was recorded. Entering an older run later does not override a newer one.
+- **Not Executed** means the case has no runs. It is reported for display only and can never be recorded as a result.
+- **Deprecated** test cases are excluded from execution scope and metrics. The dashboard shows how many were excluded.
+- **Progress** = executed ÷ total in-scope cases.
+- **Pass rate** = passed ÷ executed, so cases that haven't been run don't lower it. It is 0 when nothing has been executed, never a division error.
+- Percentages are rounded to one decimal place.
+- **Filters and defects:** with no filter, every project defect counts. A module-only filter counts defects raised against that module. Any test-case-level filter (priority, type, status, search) counts only defects linked to the matching test cases.
+
+## Validation and QA rules
+
+| Rule | Where |
+|---|---|
+| Required fields on test cases (ID, module, feature, scenario, steps, expected result), defects and projects. Whitespace-only input counts as empty. | `validation.ts` |
+| Test Case IDs and Bug IDs are unique **within a project**, ignoring letter case and surrounding spaces (`tc-001` = `TC-001`). The same ID may exist in another project. | `validation.ts` |
+| Execution status must be exactly `Passed`, `Failed` or `Blocked`. | `validation.ts` |
+| Failed and Blocked runs need an Actual Result. Blocked runs need a note explaining the blocker. | `validation.ts` |
+| Execution dates must be real calendar dates (2023-02-29 is rejected) and not in the future. | `validation.ts` |
+| Deprecated test cases cannot be executed. | `operations.ts` |
+| A defect's linked test case must belong to the same project. A linked execution must be a **Failed** run of that test case. | `operations.ts` |
+| Recording a result never modifies the test case: runs are stored as separate records. | `operations.ts` |
+| Deleting a test case deletes its runs but keeps its defects (unlinked). Deleting a project removes everything in it. | `operations.ts` |
+| Evidence files are limited to 750 KB, because they are stored inside browser storage. | `validation.ts` |
+| Unreadable stored data is backed up and ignored rather than crashing the app. A full browser storage produces a visible error. | `persistence.ts` |
+| All user text in the HTML report is HTML-escaped (tested with script-injection payloads). | `htmlReport.ts` |
+
+## Architecture
+
+```
+src/
+  domain/              Pure TypeScript: no React, no storage
+    types.ts           Data model + allowed values (priorities, types, statuses…)
+    validation.ts      Field-level validation rules
+    metrics.ts         Latest-run resolution, summary metrics, per-module breakdown
+    filters.ts         Dashboard/list filters and defect scoping
+    report.ts          Report model shared by every export
+    ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
+  store/
+    operations.ts      Validated state transitions (save/delete project, case, run, defect)
+    persistence.ts     localStorage load/save with corruption recovery
+  services/
+    excelExport.ts     ExcelJS workbooks (loaded on demand)
+    htmlReport.ts      Self-contained HTML report
+  data/sample.ts       ShopEase sample project
+  ui/
+    store.tsx          React context: applies operations, persists, notifications
+    App.tsx            Layout, navigation, project form
+    components.tsx     Form fields, modal, badges, evidence upload
+    pages/             Overview, TestCases, Execution, Defects, Reports
+tests/                 Vitest + Testing Library
+scripts/               Sample output generator
+```
+
+**Design decisions**
+
+- **Pure domain layer.** All rules live in plain functions that take data and return new data or validation errors. The UI and the tests run the same code, so the tests check real behaviour rather than a mock.
+- **Runs are kept separate from test cases.** The test case is the specification and each execution is an immutable-by-default record of one run. Execution history and retest tracking come from this design without extra work.
+- **Local persistence.** `localStorage` holds a single versioned JSON document. That suits a single-tester tool; a JSON backup handles moving data between machines.
+- **Small dependency footprint.** The only runtime dependencies are React and ExcelJS. ExcelJS is code-split and loads only when an export is requested.
+
+## Automated tests
+
+`npm test` runs **83 tests** in 7 suites:
+
+| Suite | Covers |
+|---|---|
+| `validation.test.ts` | Required fields, enum allow-lists, ID format and uniqueness, valid and invalid execution statuses, date rules, evidence size |
+| `metrics.test.ts` | Empty projects, latest-run-wins including same-day ties, deprecated exclusion, exact sample-project figures, rounding, module totals that add up, filters and defect scoping |
+| `operations.test.ts` | Create/edit/delete for every entity, cascade and unlink behaviour, history preservation, test case left untouched by execution, defect linking rules, defect pre-fill |
+| `sample.test.ts` | Every sample record passes the same validation as user input; IDs are unique and links are consistent |
+| `persistence.test.ts` | Round-trip, first launch, corrupt-data recovery, missing collections, full storage |
+| `exports.test.ts` | Writes the Excel files and reads them back to check sheet names, **exact column headings**, row counts, status counts and specific values. HTML report status sections, empty project, escaping |
+| `ui.test.tsx` | Dashboard figures and filters, empty states, test case validation and duplicate ID in the form, edit flow, execution status validation, Failed run → raise linked defect workflow, defect filters, reports page |
+
+## Scope
+
+This is deliberately a focused, single-user QA tool. It has no authentication, team collaboration, server, or billing. Evidence attachments are stored in the browser, so they are size-limited. Use the JSON backup to keep or move data.

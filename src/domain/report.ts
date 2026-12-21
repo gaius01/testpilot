@@ -1,0 +1,102 @@
+// One report model shared by the Reports page, the Excel exports and the HTML report,
+// so every output is computed from exactly the same numbers.
+import { breakdownBy, compareExecutionsDesc, latestExecutions, summarise, type ExecutionSummary, type GroupRow } from './metrics';
+import { NOT_EXECUTED, type AppData, type Defect, type Execution, type Project, type RunStatus, type TestCase } from './types';
+
+export interface CaseResultRow {
+  testCase: TestCase;
+  status: RunStatus;
+  latest?: Execution;
+  runCount: number;
+  defects: Defect[];
+}
+
+export interface HistoryRow {
+  execution: Execution;
+  testCase?: TestCase;
+}
+
+export interface ReportModel {
+  project: Project;
+  generatedAt: string;
+  summary: ExecutionSummary;
+  /** In-scope (non-Deprecated) cases with their latest result, in Test Case ID order. */
+  results: CaseResultRow[];
+  byModule: GroupRow[];
+  /** All runs, newest first. */
+  history: HistoryRow[];
+  defects: Defect[];
+  /** All cases in the project including Deprecated ones. */
+  allCases: TestCase[];
+}
+
+const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
+
+export function projectSlice(data: AppData, projectId: string) {
+  return {
+    cases: data.testCases.filter((t) => t.projectId === projectId),
+    executions: data.executions.filter((e) => e.projectId === projectId),
+    defects: data.defects.filter((d) => d.projectId === projectId),
+  };
+}
+
+export function buildReport(data: AppData, projectId: string, now: Date = new Date()): ReportModel {
+  const project = data.projects.find((p) => p.id === projectId);
+  if (!project) throw new Error('Project not found');
+  const { cases, executions, defects } = projectSlice(data, projectId);
+  const latest = latestExecutions(executions);
+  const runCounts = new Map<string, number>();
+  for (const e of executions) runCounts.set(e.testCaseId, (runCounts.get(e.testCaseId) ?? 0) + 1);
+  const caseById = new Map(cases.map((c) => [c.id, c]));
+
+  const results = cases
+    .filter((c) => c.status !== 'Deprecated')
+    .sort(byCaseId)
+    .map((tc) => ({
+      testCase: tc,
+      latest: latest.get(tc.id),
+      status: latest.get(tc.id)?.status ?? NOT_EXECUTED,
+      runCount: runCounts.get(tc.id) ?? 0,
+      defects: defects.filter((d) => d.testCaseId === tc.id),
+    }));
+
+  return {
+    project,
+    generatedAt: now.toISOString(),
+    summary: summarise(cases, executions, defects),
+    results,
+    byModule: breakdownBy(cases, executions, (tc) => tc.module),
+    history: [...executions].sort(compareExecutionsDesc).map((execution) => ({ execution, testCase: caseById.get(execution.testCaseId) })),
+    defects: [...defects].sort((a, b) => a.bugId.localeCompare(b.bugId, undefined, { numeric: true })),
+    allCases: [...cases].sort(byCaseId),
+  };
+}
+
+/** Plain-text summary, handy for pasting into a status email or ticket. */
+export function textSummary(r: ReportModel): string {
+  const s = r.summary;
+  const lines = [
+    `Test Execution Summary – ${r.project.name}`,
+    `Generated: ${r.generatedAt.slice(0, 16).replace('T', ' ')} UTC`,
+    '',
+    `Test cases in scope: ${s.total}${s.deprecated ? ` (${s.deprecated} deprecated excluded)` : ''}`,
+    `Executed: ${s.executed} (${s.progress}% progress)`,
+    `  Passed: ${s.passed}`,
+    `  Failed: ${s.failed}`,
+    `  Blocked: ${s.blocked}`,
+    `Not executed: ${s.notExecuted}`,
+    `Pass rate (passed / executed): ${s.passRate}%`,
+    '',
+    `Defects raised: ${s.defects} (${s.openDefects} open)`,
+    `  Severity – Critical: ${s.severity.Critical}, Major: ${s.severity.Major}, Minor: ${s.severity.Minor}, Trivial: ${s.severity.Trivial}`,
+  ];
+  const failing = r.results.filter((x) => x.status === 'Failed' || x.status === 'Blocked');
+  if (failing.length) {
+    lines.push('', 'Failed / blocked test cases:');
+    for (const f of failing) {
+      const bugs = f.defects.map((d) => d.bugId).join(', ');
+      lines.push(`  ${f.testCase.caseId} [${f.status}] ${f.testCase.scenario}${bugs ? ` – ${bugs}` : ''}`);
+    }
+  }
+  return lines.join('\n');
+}

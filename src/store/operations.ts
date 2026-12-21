@@ -1,0 +1,286 @@
+// Pure, validated state transitions. Every mutation of AppData goes through here,
+// so the UI and the automated tests exercise exactly the same rules.
+import { todayIso, uid } from '../domain/ids';
+import {
+  isValid,
+  validateDefect,
+  validateExecution,
+  validateProject,
+  validateTestCase,
+  type ValidationErrors,
+} from '../domain/validation';
+import type { AppData, Defect, Execution, Project, TestCase } from '../domain/types';
+
+export type OpResult =
+  | { ok: true; data: AppData; id: string }
+  | { ok: false; errors: ValidationErrors };
+
+const fail = (errors: ValidationErrors): OpResult => ({ ok: false, errors });
+const nowIso = () => new Date().toISOString();
+
+/** Trim every string property so stored data never carries stray whitespace. */
+function trimStrings<T extends object>(obj: T): T {
+  const out = { ...obj } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(out)) if (typeof v === 'string') out[k] = v.trim();
+  return out as T;
+}
+
+export function moduleList(data: AppData, projectId: string): string[] {
+  const project = data.projects.find((p) => p.id === projectId);
+  const set = new Set<string>(project?.modules ?? []);
+  for (const tc of data.testCases) if (tc.projectId === projectId) set.add(tc.module);
+  return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b));
+}
+
+const withModule = (data: AppData, projectId: string, module: string): Project[] =>
+  data.projects.map((p) =>
+    p.id === projectId && module && !p.modules.includes(module)
+      ? { ...p, modules: [...p.modules, module] }
+      : p,
+  );
+
+// ---------------------------------------------------------------- projects
+
+export function saveProject(data: AppData, input: Partial<Project>): OpResult {
+  const clean = trimStrings({ ...input, modules: input.modules ?? [] });
+  clean.modules = [...new Set(clean.modules.map((m) => m.trim()).filter(Boolean))];
+  const errors = validateProject(clean, data.projects);
+  if (!isValid(errors)) return fail(errors);
+
+  if (clean.id) {
+    const existing = data.projects.find((p) => p.id === clean.id);
+    if (!existing) return fail({ id: 'Project not found' });
+    const updated: Project = { ...existing, ...clean } as Project;
+    return {
+      ok: true,
+      id: updated.id,
+      data: { ...data, projects: data.projects.map((p) => (p.id === updated.id ? updated : p)) },
+    };
+  }
+  const project: Project = {
+    id: uid(),
+    name: clean.name!,
+    description: clean.description ?? '',
+    modules: clean.modules,
+    createdAt: nowIso(),
+  };
+  return { ok: true, id: project.id, data: { ...data, projects: [...data.projects, project] } };
+}
+
+export function deleteProject(data: AppData, projectId: string): AppData {
+  const keep = <T extends { projectId: string }>(list: T[]) =>
+    list.filter((x) => x.projectId !== projectId);
+  return {
+    ...data,
+    projects: data.projects.filter((p) => p.id !== projectId),
+    testCases: keep(data.testCases),
+    executions: keep(data.executions),
+    defects: keep(data.defects),
+  };
+}
+
+export function addModule(data: AppData, projectId: string, module: string): OpResult {
+  const name = module.trim();
+  if (!name) return fail({ module: 'Module name is required' });
+  if (moduleList(data, projectId).some((m) => m.toLowerCase() === name.toLowerCase())) {
+    return fail({ module: `Module "${name}" already exists` });
+  }
+  return { ok: true, id: projectId, data: { ...data, projects: withModule(data, projectId, name) } };
+}
+
+// -------------------------------------------------------------- test cases
+
+export function saveTestCase(data: AppData, input: Partial<TestCase>): OpResult {
+  const clean = trimStrings(input);
+  if (!data.projects.some((p) => p.id === clean.projectId)) {
+    return fail({ projectId: 'Select a project before adding test cases' });
+  }
+  const errors = validateTestCase(clean, data.testCases);
+  if (!isValid(errors)) return fail(errors);
+
+  const ts = nowIso();
+  let testCases: TestCase[];
+  let id: string;
+  if (clean.id) {
+    const existing = data.testCases.find((t) => t.id === clean.id);
+    if (!existing) return fail({ id: 'Test case not found' });
+    if (existing.projectId !== clean.projectId) {
+      return fail({ projectId: 'A test case cannot be moved to another project' });
+    }
+    const updated = { ...existing, ...clean, updatedAt: ts } as TestCase;
+    testCases = data.testCases.map((t) => (t.id === updated.id ? updated : t));
+    id = updated.id;
+  } else {
+    const created: TestCase = {
+      ...(clean as TestCase),
+      preconditions: clean.preconditions ?? '',
+      testData: clean.testData ?? '',
+      id: uid(),
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    testCases = [...data.testCases, created];
+    id = created.id;
+  }
+  return {
+    ok: true,
+    id,
+    data: { ...data, testCases, projects: withModule(data, clean.projectId!, clean.module!) },
+  };
+}
+
+/** Deletes the case and its execution history. Linked defects are kept but unlinked. */
+export function deleteTestCase(data: AppData, testCaseId: string): AppData {
+  return {
+    ...data,
+    testCases: data.testCases.filter((t) => t.id !== testCaseId),
+    executions: data.executions.filter((e) => e.testCaseId !== testCaseId),
+    defects: data.defects.map((d) =>
+      d.testCaseId === testCaseId
+        ? { ...d, testCaseId: undefined, executionId: undefined, updatedAt: nowIso() }
+        : d,
+    ),
+  };
+}
+
+// -------------------------------------------------------------- executions
+
+/**
+ * Records a new execution run, or updates an existing run when input.id is set.
+ * Execution data is stored separately from the test case, so the test case
+ * definition is never modified by recording results.
+ */
+export function saveExecution(
+  data: AppData,
+  input: Partial<Execution>,
+  today: string = todayIso(),
+): OpResult {
+  const clean = trimStrings(input);
+  const errors = validateExecution(clean, today);
+  const tc = data.testCases.find((t) => t.id === clean.testCaseId);
+  if (clean.testCaseId && !tc) errors.testCaseId = 'Linked test case does not exist';
+  if (tc && clean.projectId && tc.projectId !== clean.projectId) {
+    errors.testCaseId = 'Test case belongs to a different project';
+  }
+  if (tc && tc.status === 'Deprecated' && !clean.id) {
+    errors.testCaseId = 'Deprecated test cases cannot be executed';
+  }
+  if (!isValid(errors)) return fail(errors);
+
+  const ts = nowIso();
+  if (clean.id) {
+    const existing = data.executions.find((e) => e.id === clean.id);
+    if (!existing) return fail({ id: 'Execution not found' });
+    if (existing.testCaseId !== clean.testCaseId) {
+      return fail({ testCaseId: 'An execution cannot be moved to another test case' });
+    }
+    const updated: Execution = { ...existing, ...clean, updatedAt: ts } as Execution;
+    if (!clean.evidence) delete updated.evidence;
+    return {
+      ok: true,
+      id: updated.id,
+      data: {
+        ...data,
+        executions: data.executions.map((e) => (e.id === updated.id ? updated : e)),
+      },
+    };
+  }
+  const created: Execution = {
+    ...(clean as Execution),
+    actualResult: clean.actualResult ?? '',
+    notes: clean.notes ?? '',
+    tester: clean.tester ?? '',
+    projectId: tc!.projectId,
+    id: uid(),
+    recordedAt: ts,
+    updatedAt: ts,
+  };
+  return { ok: true, id: created.id, data: { ...data, executions: [...data.executions, created] } };
+}
+
+export function deleteExecution(data: AppData, executionId: string): AppData {
+  return {
+    ...data,
+    executions: data.executions.filter((e) => e.id !== executionId),
+    defects: data.defects.map((d) =>
+      d.executionId === executionId ? { ...d, executionId: undefined, updatedAt: nowIso() } : d,
+    ),
+  };
+}
+
+// ----------------------------------------------------------------- defects
+
+export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
+  const clean = trimStrings(input);
+  if (!data.projects.some((p) => p.id === clean.projectId)) {
+    return fail({ projectId: 'Select a project before raising defects' });
+  }
+  if (!clean.testCaseId) clean.testCaseId = undefined;
+  if (!clean.executionId) clean.executionId = undefined;
+
+  const errors = validateDefect(clean, data.defects);
+  if (clean.testCaseId) {
+    const tc = data.testCases.find((t) => t.id === clean.testCaseId);
+    if (!tc || tc.projectId !== clean.projectId) {
+      errors.testCaseId = 'Linked test case must exist in this project';
+    }
+  }
+  if (clean.executionId) {
+    const ex = data.executions.find((e) => e.id === clean.executionId);
+    if (!ex || ex.testCaseId !== clean.testCaseId) {
+      errors.executionId = 'Linked execution must belong to the linked test case';
+    } else if (ex.status !== 'Failed') {
+      errors.executionId = 'Defects can only be raised from a Failed execution';
+    }
+  }
+  if (!isValid(errors)) return fail(errors);
+
+  const ts = nowIso();
+  if (clean.id) {
+    const existing = data.defects.find((d) => d.id === clean.id);
+    if (!existing) return fail({ id: 'Defect not found' });
+    const updated = { ...existing, ...clean, updatedAt: ts } as Defect;
+    if (!clean.evidence) delete updated.evidence;
+    return {
+      ok: true,
+      id: updated.id,
+      data: { ...data, defects: data.defects.map((d) => (d.id === updated.id ? updated : d)) },
+    };
+  }
+  const created: Defect = {
+    ...(clean as Defect),
+    description: clean.description ?? '',
+    preconditions: clean.preconditions ?? '',
+    id: uid(),
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  return { ok: true, id: created.id, data: { ...data, defects: [...data.defects, created] } };
+}
+
+export function deleteDefect(data: AppData, defectId: string): AppData {
+  return { ...data, defects: data.defects.filter((d) => d.id !== defectId) };
+}
+
+/** Pre-fills a defect report from a failed execution, carrying over the case details. */
+export function defectDraftFromExecution(
+  tc: TestCase,
+  execution: Execution | undefined,
+): Partial<Defect> {
+  return {
+    projectId: tc.projectId,
+    testCaseId: tc.id,
+    executionId: execution?.status === 'Failed' ? execution.id : undefined,
+    title: `${tc.feature}: ${tc.scenario}`.slice(0, 120),
+    module: tc.module,
+    preconditions: tc.preconditions,
+    stepsToReproduce: tc.steps,
+    expectedResult: tc.expectedResult,
+    actualResult: execution?.actualResult ?? '',
+    evidence: execution?.evidence,
+    priority: tc.priority,
+    severity: tc.priority === 'Critical' ? 'Critical' : tc.priority === 'High' ? 'Major' : 'Minor',
+    status: 'New',
+    description: execution?.notes ?? '',
+  };
+}

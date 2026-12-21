@@ -1,0 +1,174 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { App } from '../src/ui/App';
+import { StoreProvider } from '../src/ui/store';
+import { sampleData } from '../src/data/sample';
+import { emptyData, type AppData } from '../src/domain/types';
+import { STORAGE_KEY } from '../src/store/persistence';
+
+function renderApp(data: AppData = sampleData(), page = 'overview') {
+  window.history.replaceState(null, '', `#/${page}`);
+  const user = userEvent.setup();
+  render(<StoreProvider initialData={data}><App /></StoreProvider>);
+  return user;
+}
+
+const stat = (label: string) => screen.getByText(label, { selector: '.stat-label' }).parentElement!.querySelector('.stat-value')!.textContent;
+const stored = (): AppData => JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+
+describe('Overview dashboard', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('shows accurate metrics for the sample project', () => {
+    renderApp();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ShopEase Web Store');
+    expect(stat('Total test cases')).toBe('24');
+    expect(stat('Passed')).toBe('15');
+    expect(stat('Failed')).toBe('5');
+    expect(stat('Blocked')).toBe('2');
+    expect(stat('Not executed')).toBe('2');
+    expect(stat('Pass rate')).toBe('68.2%');
+    expect(stat('Defects raised')).toBe('7');
+  });
+
+  it('recalculates when filters change', async () => {
+    const user = renderApp();
+    await user.selectOptions(screen.getByLabelText('Module'), 'Checkout');
+    expect(stat('Total test cases')).toBe('5');
+    expect(stat('Failed')).toBe('2');
+    expect(stat('Pass rate')).toBe('50%');
+    await user.selectOptions(screen.getByLabelText('Execution status'), 'Not Executed');
+    expect(stat('Total test cases')).toBe('1');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(stat('Total test cases')).toBe('24');
+  });
+
+  it('guides the user when there are no projects', () => {
+    renderApp(emptyData());
+    expect(screen.getByRole('heading', { name: 'Welcome to TestPilot' })).toBeInTheDocument();
+  });
+
+  it('handles a project with no test cases', async () => {
+    const user = renderApp(emptyData());
+    await user.click(screen.getByRole('button', { name: 'Create your first project' }));
+    await user.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(screen.getByText('Project name is required')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Project name/), 'Mobile App 1.0');
+    await user.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mobile App 1.0');
+    expect(screen.getByText('This project has no test cases yet')).toBeInTheDocument();
+  });
+});
+
+describe('Test case management', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('validates required fields and rejects duplicate IDs', async () => {
+    const user = renderApp(sampleData(), 'cases');
+    await user.click(screen.getByRole('button', { name: '+ New test case' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Create test case' }));
+    expect(within(dialog).getByText('Test Case ID is required')).toBeInTheDocument();
+    expect(within(dialog).getByText('Test Scenario is required')).toBeInTheDocument();
+    expect(within(dialog).getByText('Expected Result is required')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText(/Module/), 'Checkout');
+    // Leaving the Module field suggests an ID; overwrite it with a duplicate.
+    await user.click(within(dialog).getByLabelText(/Test Case ID/));
+    expect(within(dialog).getByLabelText(/Test Case ID/)).toHaveValue('TC-CHECKOUT-001');
+    await user.clear(within(dialog).getByLabelText(/Test Case ID/));
+    await user.type(within(dialog).getByLabelText(/Test Case ID/), 'tc-chk-001');
+    await user.type(within(dialog).getByLabelText(/Feature/), 'Gift cards');
+    await user.type(within(dialog).getByLabelText(/Test Scenario/), 'Redeem a gift card');
+    await user.type(within(dialog).getByLabelText(/Test Steps/), '1. Apply card');
+    await user.type(within(dialog).getByLabelText(/Expected Result/), 'Balance deducted');
+    await user.click(within(dialog).getByRole('button', { name: 'Create test case' }));
+    expect(within(dialog).getByText(/"tc-chk-001" already exists/)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Suggest' }));
+    expect(within(dialog).getByLabelText(/Test Case ID/)).toHaveValue('TC-CHECKOUT-001');
+    await user.click(within(dialog).getByRole('button', { name: 'Create test case' }));
+    expect(stored().testCases.some((t) => t.caseId === 'TC-CHECKOUT-001' && t.scenario === 'Redeem a gift card')).toBe(true);
+  });
+
+  it('edits a test case', async () => {
+    const user = renderApp(sampleData(), 'cases');
+    await user.click(screen.getByText('TC-AUTH-005'));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const scenario = screen.getByLabelText(/Test Scenario/);
+    await user.clear(scenario);
+    await user.type(scenario, 'Logout invalidates the session token');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(stored().testCases.find((t) => t.caseId === 'TC-AUTH-005')!.scenario).toBe('Logout invalidates the session token');
+  });
+});
+
+describe('Execution and defect workflow', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('requires a valid execution status and records results without altering the test case', async () => {
+    const user = renderApp(sampleData(), 'execution');
+    const before = sampleData().testCases.find((t) => t.caseId === 'TC-CART-004')!;
+    await user.click(screen.getByRole('button', { name: /TC-CART-004/ }));
+    await user.click(screen.getByRole('button', { name: 'Save result' }));
+    expect(screen.getByText('Execution status must be Passed, Failed or Blocked')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Blocked'));
+    await user.click(screen.getByRole('button', { name: 'Save result' }));
+    expect(screen.getByText(/Actual Result is required when a test is Blocked/)).toBeInTheDocument();
+    expect(screen.getByText(/Explain what is blocking/)).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Passed'));
+    await user.type(screen.getByLabelText(/Actual Result/), 'Items still in basket');
+    await user.click(screen.getByRole('button', { name: 'Save result' }));
+    const data = stored();
+    const tc = data.testCases.find((t) => t.caseId === 'TC-CART-004')!;
+    expect(tc).toEqual(before);
+    expect(data.executions.filter((e) => e.testCaseId === tc.id).map((e) => e.status)).toEqual(['Passed']);
+  });
+
+  it('raises a defect linked to a failed execution', async () => {
+    const user = renderApp(sampleData(), 'execution');
+    await user.click(screen.getByRole('button', { name: /TC-CHK-005/ }));
+    await user.click(screen.getByLabelText('Failed'));
+    await user.type(screen.getByLabelText(/Actual Result/), 'Total did not include delivery');
+    await user.click(screen.getByRole('button', { name: 'Save result' }));
+
+    await user.click(screen.getByRole('button', { name: 'Raise defect' }));
+    const dialog = screen.getByRole('dialog', { name: 'Raise defect' });
+    expect(within(dialog).getByLabelText(/Bug ID/)).toHaveValue('BUG-008');
+    expect(within(dialog).getByLabelText(/Actual result/)).toHaveValue('Total did not include delivery');
+    expect(within(dialog).getByLabelText(/Module/)).toHaveValue('Checkout');
+    await user.click(within(dialog).getByRole('button', { name: 'Raise defect' }));
+    expect(within(dialog).getByText('Environment is required')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Environment/), 'STAGING rc2');
+    await user.click(within(dialog).getByRole('button', { name: 'Raise defect' }));
+
+    const data = stored();
+    const tc = data.testCases.find((t) => t.caseId === 'TC-CHK-005')!;
+    const run = data.executions.find((e) => e.testCaseId === tc.id)!;
+    const bug = data.defects.find((d) => d.bugId === 'BUG-008')!;
+    expect(bug).toMatchObject({ testCaseId: tc.id, executionId: run.id, status: 'New', module: 'Checkout' });
+    expect(screen.getByText('BUG-008')).toBeInTheDocument();
+  });
+});
+
+describe('Defects and reports pages', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('filters defects by severity', async () => {
+    const user = renderApp(sampleData(), 'defects');
+    await user.selectOptions(screen.getByLabelText('Severity'), 'Critical');
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.map((r) => r.querySelector('td')!.textContent)).toEqual(['BUG-001', 'BUG-006']);
+  });
+
+  it('shows the execution summary and history', () => {
+    renderApp(sampleData(), 'reports');
+    expect(screen.getByRole('heading', { name: 'Execution summary' })).toBeInTheDocument();
+    expect(screen.getByText('68.2%')).toBeInTheDocument();
+    const history = screen.getByRole('heading', { name: 'Execution history' }).parentElement!;
+    expect(within(history).getAllByRole('row')).toHaveLength(sampleData().executions.length + 1);
+  });
+});

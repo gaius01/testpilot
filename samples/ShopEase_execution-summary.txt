@@ -1,0 +1,22 @@
+Test Execution Summary – ShopEase Web Store – Release 2.4
+Generated: 2026-12-15 17:00 UTC
+
+Test cases in scope: 24 (1 deprecated excluded)
+Executed: 22 (91.7% progress)
+  Passed: 15
+  Failed: 5
+  Blocked: 2
+Not executed: 2
+Pass rate (passed / executed): 68.2%
+
+Defects raised: 7 (6 open)
+  Severity – Critical: 2, Major: 4, Minor: 0, Trivial: 1
+
+Failed / blocked test cases:
+  TC-AUTH-003 [Failed] Account locks after 5 consecutive failed attempts – BUG-001
+  TC-CHK-001 [Failed] Complete checkout as a guest – BUG-004
+  TC-CHK-003 [Failed] Expired promo code is rejected – BUG-005
+  TC-PAY-002 [Failed] Payment rejected for negative amount – BUG-006
+  TC-PAY-003 [Blocked] Payment succeeded webhook updates order status
+  TC-PROF-002 [Blocked] Order history lists past orders newest first
+  TC-SRCH-003 [Failed] Filter results by price range and brand – BUG-002

@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { saveProject } from '../store/operations';
+import { useStore } from './store';
+import { Modal, TextArea, TextInput } from './components';
+import { Overview } from './pages/Overview';
+import { TestCases } from './pages/TestCases';
+import { Execution } from './pages/Execution';
+import { Defects } from './pages/Defects';
+import { Reports } from './pages/Reports';
+import type { ValidationErrors } from '../domain/validation';
+
+export const PAGES = [
+  { key: 'overview', label: 'Overview', icon: '▦' },
+  { key: 'cases', label: 'Test Cases', icon: '☰' },
+  { key: 'execution', label: 'Test Execution', icon: '▶' },
+  { key: 'defects', label: 'Defects', icon: '✱' },
+  { key: 'reports', label: 'Reports', icon: '⇩' },
+] as const;
+export type PageKey = (typeof PAGES)[number]['key'];
+
+/** Cross-page navigation with optional context (e.g. open a specific test case). */
+export interface NavTarget {
+  page: PageKey;
+  caseId?: string;
+  defectId?: string;
+}
+
+const pageFromHash = (): PageKey => {
+  const key = window.location.hash.replace(/^#\/?/, '');
+  return (PAGES.find((p) => p.key === key)?.key ?? 'overview') as PageKey;
+};
+
+export function App() {
+  const { data, project, projectId, setProjectId, toasts, dismiss } = useStore();
+  const [page, setPage] = useState<PageKey>(pageFromHash);
+  const [focus, setFocus] = useState<NavTarget | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const navigate = (t: NavTarget) => {
+    setFocus(t);
+    setPage(t.page);
+    window.history.replaceState(null, '', `#/${t.page}`);
+  };
+
+  const body = !project ? (
+    <div className="welcome">
+      <h1>Welcome to TestPilot</h1>
+      <p>Create a test project to start organising test cases, recording executions and tracking defects.</p>
+      <button className="btn primary" onClick={() => setCreating(true)}>Create your first project</button>
+    </div>
+  ) : page === 'overview' ? <Overview navigate={navigate} onNewProject={() => setCreating(true)} />
+    : page === 'cases' ? <TestCases navigate={navigate} focus={focus?.page === 'cases' ? focus : null} />
+    : page === 'execution' ? <Execution navigate={navigate} focus={focus?.page === 'execution' ? focus : null} />
+    : page === 'defects' ? <Defects navigate={navigate} focus={focus?.page === 'defects' ? focus : null} />
+    : <Reports />;
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="logo">✈</span> TestPilot</div>
+        <label className="project-picker">
+          <span>Project</span>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Current project">
+            {data.projects.length === 0 && <option value="">No projects</option>}
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
+        <nav aria-label="Main">
+          {PAGES.map((p) => (
+            <a key={p.key} href={`#/${p.key}`} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => setFocus(null)}>
+              <span className="nav-icon" aria-hidden="true">{p.icon}</span>{p.label}
+            </a>
+          ))}
+        </nav>
+        <div className="sidebar-foot">Data is stored locally in this browser.</div>
+      </aside>
+      <main className="content">{body}</main>
+      {creating && <ProjectForm onClose={() => setCreating(false)} />}
+      <div className="toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>{t.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ProjectForm({ onClose, editId }: { onClose: () => void; editId?: string }) {
+  const { data, apply, setProjectId } = useStore();
+  const existing = data.projects.find((p) => p.id === editId);
+  const [name, setName] = useState(existing?.name ?? '');
+  const [description, setDescription] = useState(existing?.description ?? '');
+  const [modules, setModules] = useState(existing?.modules.join(', ') ?? '');
+  const [errors, setErrors] = useState<ValidationErrors>({});
+
+  const submit = () => {
+    const r = apply(
+      (d) => saveProject(d, { ...existing, name, description, modules: modules.split(',') }),
+      existing ? 'Project updated' : 'Project created',
+    );
+    if (r.errors) return setErrors(r.errors);
+    if (!existing && r.id) setProjectId(r.id);
+    onClose();
+  };
+
+  return (
+    <Modal
+      title={existing ? 'Edit project' : 'New test project'}
+      onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={submit}>{existing ? 'Save project' : 'Create project'}</button></>}
+    >
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <TextInput label="Project name" value={name} onChange={setName} error={errors.name} required wide />
+        <TextArea label="Description" value={description} onChange={setDescription} placeholder="Scope, release, environments, test approach…" />
+        <TextInput label="Modules / features" value={modules} onChange={setModules} placeholder="e.g. Login, Checkout, Payments API" wide />
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
