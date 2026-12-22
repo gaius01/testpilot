@@ -5,6 +5,7 @@
       "id": "sample-shopease",
       "name": "ShopEase Web Store – Release 2.4",
       "description": "System and regression testing for the ShopEase e-commerce web application, release 2.4. Scope: authentication, product search, basket, checkout, payments API and user profile. Test environment: STAGING (https://staging.shopease.example), Chrome 131 / Firefox 133, API v2.",
+      "qaEngineer": "G. Isaac",
       "modules": [
         "Authentication",
         "Product Search",
@@ -804,6 +805,7 @@
       "id": "df-1",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [],
       "bugId": "BUG-001",
       "module": "Authentication",
       "preconditions": "User account exists with 0 failed attempts",
@@ -825,6 +827,7 @@
       "id": "df-2",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [],
       "bugId": "BUG-002",
       "module": "Product Search",
       "preconditions": "Search results exist for \"shoes\"",
@@ -846,6 +849,14 @@
       "id": "df-3",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [
+        {
+          "text": "Retested on build rc2: subtotal now updates immediately. Closing.",
+          "by": "G. Isaac",
+          "at": "2026-12-10T10:00:00.000Z",
+          "context": "Retest passed in Dev"
+        }
+      ],
       "bugId": "BUG-003",
       "module": "Shopping Cart",
       "preconditions": "Cart contains SE-1001 × 1 at £64.99",
@@ -867,6 +878,7 @@
       "id": "df-4",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [],
       "bugId": "BUG-004",
       "module": "Checkout",
       "preconditions": "Cart contains at least one item; user not logged in",
@@ -888,6 +900,7 @@
       "id": "df-5",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [],
       "bugId": "BUG-005",
       "module": "Checkout",
       "preconditions": "Promo code SUMMER23 expired",
@@ -909,6 +922,7 @@
       "id": "df-6",
       "projectId": "sample-shopease",
       "environmentId": "env-dev",
+      "remarks": [],
       "bugId": "BUG-006",
       "module": "Payments API",
       "preconditions": "Valid API key",
@@ -941,6 +955,7 @@
       "priority": "Low",
       "environment": "STAGING build 2.4.0-rc1, Chrome 131 on Windows 11",
       "environmentId": "env-dev",
+      "remarks": [],
       "status": "Open",
       "createdAt": "2026-12-12T15:00:00.000Z",
       "updatedAt": "2026-12-12T15:00:00.000Z"

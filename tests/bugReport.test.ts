@@ -39,3 +39,17 @@ describe('bug report document', () => {
     expect(html.match(/class="sheet"/g)).toHaveLength(2);
   });
 });
+
+describe('bug report remarks and QA engineer', () => {
+  it('lists signed remarks and the QA engineer, escaped', () => {
+    const { data, projectId } = projectWithCase();
+    const remark = { text: '<b>Approved</b>', by: 'Ama <script>', at: '2026-12-20T10:00:00.000Z', context: 'Retest passed in Dev' };
+    const r = ok(saveDefect(data, defectInput(projectId, { remarks: [remark] })));
+    const html = generateBugReportHtml(bugReportItems(r.data, r.data.defects), 'Demo');
+    expect(html).toContain('QA engineer');
+    expect(html).toContain('>QA<');
+    expect(html).toContain('&lt;b&gt;Approved&lt;/b&gt;');
+    expect(html).toContain('Ama &lt;script&gt;');
+    expect(html).toContain('Retest passed in Dev');
+  });
+});

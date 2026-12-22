@@ -10,6 +10,7 @@ import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field
 import { useStore } from '../store';
 import { envName, fixedAndRetested } from '../../domain/environments';
 import { RetestDialog } from '../Retest';
+import { DefectRemarks } from '../Remarks';
 import { ReadyBanner } from '../Pipeline';
 import { BugReport } from '../BugReport';
 
@@ -144,6 +145,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <Detail label="Evidence" value={viewing.evidence ? <EvidenceLink a={viewing.evidence} /> : undefined} />
             <Detail label="Raised / updated" value={`${viewing.createdAt.slice(0, 10)} / ${viewing.updatedAt.slice(0, 10)}`} />
           </dl>
+          <DefectRemarks defect={viewing} />
         </Modal>
       )}
       {retesting && <RetestDialog defect={retesting} onClose={() => { setViewId(retesting.id); setRetesting(null); }} />}

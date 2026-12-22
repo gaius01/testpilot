@@ -1,5 +1,6 @@
 Test Execution Summary – ShopEase Web Store – Release 2.4
 Environment: Dev
+QA engineer: G. Isaac
 Generated: 2026-12-15 17:00 UTC
 
 Test cases in scope: 24 (1 deprecated excluded)

@@ -9,14 +9,14 @@ import { TODAY, addExec, caseInput, defectInput, execInput, ok, projectWithCase 
 
 describe('projects', () => {
   it('creates a project and trims input', () => {
-    const r = ok(saveProject(emptyData(), { name: '  Release 1 ', description: ' x ', modules: ['A', ' A ', ''] }));
+    const r = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: '  Release 1 ', description: ' x ', modules: ['A', ' A ', ''] }));
     expect(r.data.projects[0]).toMatchObject({ name: 'Release 1', description: 'x', modules: ['A'] });
   });
 
   it('rejects an empty or duplicate name', () => {
-    expect(saveProject(emptyData(), { name: ' ' }).ok).toBe(false);
-    const { data } = ok(saveProject(emptyData(), { name: 'A' }));
-    expect(saveProject(data, { name: 'a' }).ok).toBe(false);
+    expect(saveProject(emptyData(), { qaEngineer: 'QA', name: ' ' }).ok).toBe(false);
+    const { data } = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'A' }));
+    expect(saveProject(data, { qaEngineer: 'QA', name: 'a' }).ok).toBe(false);
   });
 
   it('adds modules without duplicates and lists modules used by cases', () => {
@@ -127,7 +127,7 @@ describe('defects', () => {
     const { data, projectId, caseId } = projectWithCase();
     const ex = addExec(data, caseId, { status: 'Passed' });
     expect(saveDefect(ex.data, defectInput(projectId, { testCaseId: caseId, executionId: ex.id })).ok).toBe(false);
-    const other = ok(saveProject(ex.data, { name: 'Other' }));
+    const other = ok(saveProject(ex.data, { qaEngineer: 'QA', name: 'Other' }));
     const r = saveDefect(other.data, defectInput(other.id, { testCaseId: caseId }));
     expect(r.ok).toBe(false);
   });

@@ -1,5 +1,5 @@
 import { emptyData, type AppData } from '../domain/types';
-import { normaliseEnvironments } from '../domain/environments';
+import { normaliseData } from '../domain/environments';
 
 export const STORAGE_KEY = 'testpilot:data:v1';
 
@@ -24,7 +24,7 @@ export function parseData(raw: string): AppData {
   if (isArr(parsed.defects)) data.defects = parsed.defects;
   data.projects = data.projects.map((p) => ({ ...p, modules: isArr(p.modules) ? p.modules : [] }));
   // Data saved before environments existed starts in the first environment.
-  return normaliseEnvironments(data);
+  return normaliseData(data);
 }
 
 export function loadData(storage: Storage = localStorage): LoadResult {

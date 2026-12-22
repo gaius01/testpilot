@@ -84,25 +84,26 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
   );
 }
 
-function blankRun(tc: TestCase): Partial<Run> {
+function blankRun(tc: TestCase, qaEngineer = ''): Partial<Run> {
   let tester = '';
   try {
     tester = localStorage.getItem(TESTER_KEY) ?? '';
   } catch {
     /* ignore */
   }
+  tester ||= qaEngineer;
   return { testCaseId: tc.id, projectId: tc.projectId, status: undefined, actualResult: '', notes: '', tester, executedOn: todayIso() };
 }
 
 function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => void }) {
   const { data, apply, update } = useStore();
   const history = executionHistory(tc.id, data.executions);
-  const [run, setRun] = useState<Partial<Run>>(() => blankRun(tc));
+  const project = data.projects.find((p) => p.id === tc.projectId);
+  const [run, setRun] = useState<Partial<Run>>(() => blankRun(tc, project?.qaEngineer));
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [defectDraft, setDefectDraft] = useState<Partial<Defect> | null>(null);
   const [lastFailedId, setLastFailedId] = useState<string | null>(null);
   const [justPassed, setJustPassed] = useState(false);
-  const project = data.projects.find((p) => p.id === tc.projectId);
   const awaitingRetest = defectsAwaitingRetest(data, tc.id);
   const editing = Boolean(run.id);
   const linkedDefects = data.defects.filter((d) => d.testCaseId === tc.id);
@@ -119,7 +120,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
     setErrors({});
     setLastFailedId(run.status === 'Failed' ? r.id! : null);
     setJustPassed(run.status === 'Passed' && !editing);
-    setRun(blankRun(tc));
+    setRun(blankRun(tc, project?.qaEngineer));
   };
 
   const failedRun = lastFailedId ? data.executions.find((e) => e.id === lastFailedId) : undefined;
@@ -182,7 +183,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
           <EvidenceInput value={run.evidence} onChange={(a) => set('evidence')(a)} error={errors.evidence} />
         </div>
         <div className="form-actions">
-          {editing && <button type="button" className="btn ghost" onClick={() => { setRun(blankRun(tc)); setErrors({}); }}>Cancel edit</button>}
+          {editing && <button type="button" className="btn ghost" onClick={() => { setRun(blankRun(tc, project?.qaEngineer)); setErrors({}); }}>Cancel edit</button>}
           <button type="submit" className="btn primary">{editing ? 'Update result' : 'Save result'}</button>
         </div>
       </form>

@@ -51,7 +51,7 @@ export function defectInput(projectId: string, over: Partial<Defect> = {}): Part
 
 /** A project with one test case. */
 export function projectWithCase(caseOver: Partial<TestCase> = {}) {
-  const p = ok(saveProject(emptyData(), { name: 'Demo', description: 'd' }));
+  const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Demo', description: 'd' }));
   const c = ok(saveTestCase(p.data, caseInput(p.id, caseOver)));
   return { data: c.data, projectId: p.id, caseId: c.id };
 }

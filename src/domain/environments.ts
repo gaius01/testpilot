@@ -16,19 +16,21 @@ import { uid } from './ids';
 const firstEnvId = (p: Pick<Project, 'environments'>) => p.environments[0]?.id ?? DEFAULT_ENVIRONMENTS[0].id;
 
 /**
- * Fills in environment fields for data saved before environments existed (old backups,
- * browser storage): default Dev → UAT → Production, everything so far recorded in the first one.
+ * Fills in fields added after data may have been saved (old backups, browser storage,
+ * older server rows): environments default to Dev → UAT → Production with everything so
+ * far recorded in the first one; QA engineer and remarks default to empty.
  */
-export function normaliseEnvironments(data: AppData): AppData {
+export function normaliseData(data: AppData): AppData {
   const projects = data.projects.map((p) => {
     const environments = Array.isArray(p.environments) && p.environments.length ? p.environments : DEFAULT_ENVIRONMENTS.map((e) => ({ ...e }));
     const currentEnvId = environments.some((e) => e.id === p.currentEnvId) ? p.currentEnvId : environments[0].id;
-    return { ...p, environments, currentEnvId, stageHistory: Array.isArray(p.stageHistory) ? p.stageHistory : [] };
+    return { ...p, qaEngineer: p.qaEngineer ?? '', environments, currentEnvId, stageHistory: Array.isArray(p.stageHistory) ? p.stageHistory : [] };
   });
   const fallback = new Map(projects.map((p) => [p.id, firstEnvId(p)]));
   const withEnv = <T extends { projectId: string; environmentId?: string }>(x: T): T =>
     x.environmentId ? x : { ...x, environmentId: fallback.get(x.projectId) ?? DEFAULT_ENVIRONMENTS[0].id };
-  return { ...data, projects, executions: data.executions.map(withEnv), defects: data.defects.map(withEnv) };
+  const defects = data.defects.map((d) => withEnv(Array.isArray(d.remarks) ? d : { ...d, remarks: [] }));
+  return { ...data, projects, executions: data.executions.map(withEnv), defects };
 }
 
 export const envById = (p: Project | undefined, id: string | undefined): Environment | undefined =>

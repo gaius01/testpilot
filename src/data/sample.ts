@@ -23,6 +23,7 @@ const project: Project = {
     'System and regression testing for the ShopEase e-commerce web application, release 2.4. ' +
     'Scope: authentication, product search, basket, checkout, payments API and user profile. ' +
     'Test environment: STAGING (https://staging.shopease.example), Chrome 131 / Firefox 133, API v2.',
+  qaEngineer: 'G. Isaac',
   modules: ['Authentication', 'Product Search', 'Shopping Cart', 'Checkout', 'Payments API', 'User Profile'],
   environments: [
     { id: 'env-dev', name: 'Dev' },
@@ -219,6 +220,7 @@ function defect(
     id: `df-${n}`,
     projectId: P,
     environmentId: 'env-dev',
+    remarks: [],
     bugId: `BUG-${String(n).padStart(3, '0')}`,
     module: tc.module,
     preconditions: tc.preconditions,
@@ -251,6 +253,7 @@ const defects: Defect[] = [
     description: 'Line total updates but subtotal is stale until a full page reload.',
     actualResult: 'Subtotal remained £64.99 after changing quantity to 3.',
     severity: 'Major', priority: 'High', status: 'Closed',
+    remarks: [{ text: 'Retested on build rc2: subtotal now updates immediately. Closing.', by: 'G. Isaac', at: '2026-12-10T10:00:00.000Z', context: 'Retest passed in Dev' }],
   }),
   defect(4, 'TC-CHK-001', '2026-12-04', {
     title: 'Order confirmation email not sent for guest checkout',
@@ -286,6 +289,7 @@ const defects: Defect[] = [
     priority: 'Low',
     environment: env,
     environmentId: 'env-dev',
+    remarks: [],
     status: 'Open',
     createdAt: '2026-12-12T15:00:00.000Z',
     updatedAt: '2026-12-12T15:00:00.000Z',

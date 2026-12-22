@@ -11,7 +11,7 @@ import {
 } from '../domain/validation';
 import { applyEnvironmentNames, envPosition, releaseReadiness } from '../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../domain/types';
-import { DEFAULT_ENVIRONMENTS, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
+import { DEFAULT_ENVIRONMENTS, type Remark, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
 
 export type OpResult =
   | { ok: true; data: AppData; id: string }
@@ -73,6 +73,7 @@ export function saveProject(data: AppData, input: Partial<Project>, environmentN
     id: uid(),
     name: clean.name!,
     description: clean.description ?? '',
+    qaEngineer: clean.qaEngineer!,
     modules: clean.modules,
     environments: envs.environments,
     currentEnvId: envs.environments[0].id,
@@ -119,6 +120,12 @@ export function moveToNextEnvironment(
   const { current, next } = envPosition(project);
   const readiness = releaseReadiness(data, projectId);
   if (!next || !readiness.ready) return fail({ stage: readiness.blockers.join('\n') });
+  // A move is a sign-off: someone must put their name to it and say what was confirmed.
+  const errors: ValidationErrors = {};
+  if (!details.by?.trim()) errors.by = 'Enter who is moving the project';
+  if (!details.confirmedBy?.trim()) errors.confirmedBy = 'Enter who approved the move (e.g. the developer or lead)';
+  if (!details.note?.trim()) errors.note = 'Add a sign-off summary of what was tested and confirmed';
+  if (!isValid(errors)) return fail(errors);
   const updated: Project = {
     ...project,
     currentEnvId: next.id,
@@ -331,6 +338,7 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
     ...(clean as Defect),
     description: clean.description ?? '',
     preconditions: clean.preconditions ?? '',
+    remarks: clean.remarks ?? [],
     id: uid(),
     createdAt: ts,
     updatedAt: ts,
@@ -358,6 +366,8 @@ export function closeRetestedDefects(data: AppData, testCaseId: string): OpResul
 
 export interface RetestInput {
   status: 'Passed' | 'Failed';
+  /** Required: the retester's remark, saved on the defect with their name. */
+  remark: string;
   actualResult?: string;
   notes?: string;
   tester?: string;
@@ -372,6 +382,10 @@ export function retestDefect(data: AppData, defectId: string, input: RetestInput
   const defect = data.defects.find((d) => d.id === defectId);
   if (!defect) return fail({ id: 'Defect not found' });
   if (!OPEN_DEFECT_STATUSES.includes(defect.status)) return fail({ status: `${defect.bugId} is already ${defect.status}` });
+  const errors: ValidationErrors = {};
+  if (!input.remark?.trim()) errors.remark = 'A remark is required: say what you checked and the outcome';
+  if (!input.tester?.trim()) errors.tester = 'Enter your name: the remark is signed with it';
+  if (!isValid(errors)) return fail(errors);
   let next = data;
   if (defect.testCaseId) {
     const run = saveExecution(data, {
@@ -389,10 +403,31 @@ export function retestDefect(data: AppData, defectId: string, input: RetestInput
     return fail({ actualResult: 'Actual Result is required when a retest fails' });
   }
   const status = input.status === 'Passed' ? 'Closed' : 'Reopened';
+  const project = data.projects.find((p) => p.id === defect.projectId);
+  const env = project?.environments.find((e) => e.id === project.currentEnvId)?.name;
+  const ts = nowIso();
+  const remark: Remark = { text: input.remark.trim(), by: input.tester!.trim(), at: ts, context: `Retest ${input.status.toLowerCase()}${env ? ` in ${env}` : ''}` };
   return {
     ok: true,
     id: defectId,
-    data: { ...next, defects: next.defects.map((d) => (d.id === defectId ? { ...d, status, updatedAt: nowIso() } : d)) },
+    data: { ...next, defects: next.defects.map((d) => (d.id === defectId ? { ...d, status, remarks: [...d.remarks, remark], updatedAt: ts } : d)) },
+  };
+}
+
+/** Adds an optional named remark to a defect (e.g. a lead's approval or a developer's note). */
+export function addDefectRemark(data: AppData, defectId: string, input: { text: string; by: string }): OpResult {
+  const defect = data.defects.find((d) => d.id === defectId);
+  if (!defect) return fail({ id: 'Defect not found' });
+  const errors: ValidationErrors = {};
+  if (!input.text?.trim()) errors.remark = 'Write the remark';
+  if (!input.by?.trim()) errors.by = 'Enter your name: the remark is signed with it';
+  if (!isValid(errors)) return fail(errors);
+  const ts = nowIso();
+  const remark: Remark = { text: input.text.trim(), by: input.by.trim(), at: ts };
+  return {
+    ok: true,
+    id: defectId,
+    data: { ...data, defects: data.defects.map((d) => (d.id === defectId ? { ...d, remarks: [...d.remarks, remark], updatedAt: ts } : d)) },
   };
 }
 

@@ -282,3 +282,10 @@ input, select, textarea { font: inherit; color: inherit; }
 .tag.bad { background: #fee2e2; color: #991b1b; }
 .ready-banner { margin: 0 0 14px; }
 .sign-off { white-space: pre-line; }
+.remarks { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.remarks h3 { margin: 0 0 8px; font-size: 14px; }
+.remark-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.remark-list li { border-left: 3px solid var(--accent); background: #f9fafb; padding: 6px 10px; margin-bottom: 6px; border-radius: 0 6px 6px 0; }
+.remark-meta { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.remark-meta .tag { margin-top: 0; }
+.remark-text { white-space: pre-line; }

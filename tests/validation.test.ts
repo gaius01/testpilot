@@ -93,7 +93,8 @@ describe('validateDefect', () => {
 describe('helpers', () => {
   it('validateProject requires a unique name', () => {
     expect(validateProject({ name: '' }).name).toBeDefined();
-    expect(validateProject({ name: 'demo ' }, [{ id: '1', name: 'Demo', description: '', modules: [], environments: [], currentEnvId: '', stageHistory: [], createdAt: '' }]).name).toMatch(/already exists/);
+    expect(validateProject({ name: 'X', qaEngineer: '  ' }).qaEngineer).toBe('QA engineer is required');
+    expect(validateProject({ name: 'demo ', qaEngineer: 'QA' }, [{ id: '1', name: 'Demo', qaEngineer: 'QA', description: '', modules: [], environments: [], currentEnvId: '', stageHistory: [], createdAt: '' }]).name).toMatch(/already exists/);
   });
 
   it('normaliseId and isValidIsoDate', () => {

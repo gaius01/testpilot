@@ -86,7 +86,7 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
           <ul>
             {[...project.stageHistory].reverse().map((m) => (
               <li key={m.at}>
-                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · moved by {m.by}</>}{m.confirmedBy && <> · confirmed by {m.confirmedBy}</>}
+                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · moved by {m.by}</>}{m.confirmedBy && <> · approved by {m.confirmedBy}</>}
                 {m.note && <div className="muted small sign-off">{m.note}</div>}
               </li>
             ))}
@@ -117,17 +117,21 @@ export function ReadyBanner() {
 
 export function MoveDialog({ project, to, onClose }: { project: Project; to: string; onClose: () => void }) {
   const { data, apply, account } = useStore();
-  const [by, setBy] = useState(account?.kind === 'cloud' ? account.email : '');
+  const [by, setBy] = useState(project.qaEngineer || (account?.kind === 'cloud' ? account.email : ''));
   const [confirmedBy, setConfirmedBy] = useState('');
   const [note, setNote] = useState(() => signOffDraft(data, project.id));
   const [error, setError] = useState<string>();
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const from = envPosition(project).current.name;
   const isLast = project.environments[project.environments.length - 1].name === to;
 
   const submit = () => {
-    if (!note.trim()) return setError('Add a sign-off summary of what was tested and confirmed');
     const r = apply((d) => moveToNextEnvironment(d, project.id, { by, confirmedBy, note }), `${project.name} moved to ${to}`);
-    if (r.errors) return setError(Object.values(r.errors).join('\n'));
+    if (r.errors) {
+      const { stage, ...fields } = r.errors;
+      setErrors(fields);
+      return setError(stage);
+    }
     onClose();
   };
 
@@ -145,9 +149,10 @@ export function MoveDialog({ project, to, onClose }: { project: Project; to: str
       <p className="hint">Confirm with the developer that the build is deployed to {to} before you move.</p>
       {error && <div className="form-error" role="alert" style={{ whiteSpace: 'pre-line' }}>{error}</div>}
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextInput label="Moved by" value={by} onChange={setBy} />
-        <TextInput label="Confirmed by (developer)" value={confirmedBy} onChange={setConfirmedBy} placeholder="e.g. A. Mensah" />
-        <TextArea label="Sign-off summary" value={note} onChange={setNote} rows={4} required placeholder={`What was tested in ${from} and confirmed before moving to ${to}`} />
+        <TextInput label="Moved by" value={by} onChange={setBy} error={errors.by} required />
+        <TextInput label="Approved by" value={confirmedBy} onChange={setConfirmedBy} error={errors.confirmedBy} required placeholder="Developer or lead who confirmed" />
+        <TextArea label="Sign-off summary" value={note} onChange={setNote} error={errors.note} rows={4} required placeholder={`What was tested in ${from} and confirmed before moving to ${to}`} />
+        <p className="hint wide">Both names are saved with the summary in the project history: you are signing off this move.</p>
         <button type="submit" hidden />
       </form>
     </Modal>

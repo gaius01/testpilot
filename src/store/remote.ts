@@ -5,7 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { emptyData, type AppData, type Attachment } from '../domain/types';
 import { uid } from '../domain/ids';
-import { normaliseEnvironments } from '../domain/environments';
+import { normaliseData } from '../domain/environments';
 
 type Row = Record<string, unknown>;
 type AnyRecord = Record<string, unknown>;
@@ -25,7 +25,7 @@ export const TABLES: TableSpec[] = [
   {
     table: 'projects',
     key: 'projects',
-    fields: ['id', 'name', 'description', 'modules', 'environments', 'currentEnvId', 'stageHistory', 'createdAt'],
+    fields: ['id', 'name', 'description', 'qaEngineer', 'modules', 'environments', 'currentEnvId', 'stageHistory', 'createdAt'],
     optional: [],
     timestamps: ['createdAt'],
   },
@@ -46,7 +46,7 @@ export const TABLES: TableSpec[] = [
   {
     table: 'defects',
     key: 'defects',
-    fields: ['id', 'projectId', 'bugId', 'title', 'description', 'module', 'preconditions', 'stepsToReproduce', 'expectedResult', 'actualResult', 'severity', 'priority', 'environment', 'environmentId', 'status', 'evidence', 'testCaseId', 'executionId', 'createdAt', 'updatedAt'],
+    fields: ['id', 'projectId', 'bugId', 'title', 'description', 'module', 'preconditions', 'stepsToReproduce', 'expectedResult', 'actualResult', 'severity', 'priority', 'environment', 'environmentId', 'status', 'remarks', 'evidence', 'testCaseId', 'executionId', 'createdAt', 'updatedAt'],
     optional: ['evidence', 'testCaseId', 'executionId'],
     timestamps: ['createdAt', 'updatedAt'],
   },
@@ -148,7 +148,7 @@ export class RemoteBackend {
       }
       (data[spec.key] as unknown as AnyRecord[]) = rows.map((r) => fromRow(spec, r));
     }
-    return normaliseEnvironments(data);
+    return normaliseData(data);
   }
 
   /** Make the server match `next`. Returns the number of rows changed. */

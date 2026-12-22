@@ -85,10 +85,22 @@ export const DEFAULT_ENVIRONMENTS: readonly Environment[] = [
   { id: 'env-prod', name: 'Production' },
 ];
 
+/** A named, dated comment: whoever writes it puts their name to it. */
+export interface Remark {
+  text: string;
+  by: string;
+  /** ISO timestamp. */
+  at: string;
+  /** What prompted it, e.g. "Retest passed in UAT". */
+  context?: string;
+}
+
 export interface Project {
   id: string;
   name: string;
   description: string;
+  /** QA engineer responsible for the project; shown on every report. */
+  qaEngineer: string;
   /** Modules/features the project's test cases are organised under. */
   modules: string[];
   /** Ordered stages; the last one is the final (production) stage. */
@@ -155,6 +167,8 @@ export interface Defect {
   /** Environment (stage) the defect was found in. */
   environmentId: string;
   status: DefectStatus;
+  /** Named remarks, oldest first. Required when a retest closes or reopens the defect. */
+  remarks: Remark[];
   evidence?: Attachment;
   /** Internal id of the linked test case, if any. */
   testCaseId?: string;

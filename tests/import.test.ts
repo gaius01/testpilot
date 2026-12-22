@@ -109,7 +109,7 @@ describe('preparing an import', () => {
 
 describe('importing', () => {
   it('creates every case in one change and adds their modules to the project', () => {
-    const p = ok(saveProject(emptyData(), { name: 'Imported' }));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Imported' }));
     const rows = rowsFromTable(parseDelimited(templateCsv()));
     const prep = prepareImport(p.data, p.id, rows);
     const r = ok(importTestCases(p.data, p.id, prep.valid.map((x) => x.input)));
@@ -136,7 +136,7 @@ describe('importing', () => {
     const original = data.testCases.filter((t) => t.projectId === SAMPLE_PROJECT_ID);
     expect(rows).toHaveLength(original.length);
 
-    const p = ok(saveProject(data, { name: 'Copy of ShopEase' }));
+    const p = ok(saveProject(data, { qaEngineer: 'QA', name: 'Copy of ShopEase' }));
     const prep = prepareImport(p.data, p.id, rows);
     expect(prep.rows.filter((r) => Object.keys(r.errors).length)).toEqual([]);
     expect(prep.rows.flatMap((r) => r.warnings)).toEqual([]);

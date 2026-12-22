@@ -48,6 +48,11 @@ export function Overview({ navigate, onNewProject }: { navigate: (t: NavTarget) 
         <div>
           <h1>{project.name}</h1>
           <p className="description">{project.description || <span className="muted">No description yet.</span>}</p>
+          <p className="small">
+            QA engineer: {project.qaEngineer
+              ? <b>{project.qaEngineer}</b>
+              : <button className="link" onClick={() => setEditing(true)}>not set: add the QA engineer</button>}
+          </p>
           <p className="muted small">
             {slice.cases.length} test case{slice.cases.length === 1 ? '' : 's'} · {modules.length} module{modules.length === 1 ? '' : 's'} · {slice.executions.length} execution run{slice.executions.length === 1 ? '' : 's'} · {slice.defects.length} defect{slice.defects.length === 1 ? '' : 's'}
           </p>

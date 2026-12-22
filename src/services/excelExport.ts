@@ -82,6 +82,7 @@ function addSummarySheet(wb: ExcelJS.Workbook, r: ReportModel) {
   ws.addRow(['Test Execution Summary']).font = { bold: true, size: 14 };
   ws.addRow(['Project', r.project.name]);
   ws.addRow(['Environment', r.environment.name]);
+  ws.addRow(['QA engineer', r.project.qaEngineer]);
   ws.addRow(['Generated', r.generatedAt.slice(0, 16).replace('T', ' ') + ' UTC']);
   ws.addRow([]);
   const metrics: [string, number | string][] = [

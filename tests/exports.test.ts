@@ -45,7 +45,7 @@ describe('Excel export – test cases', () => {
   });
 
   it('exports an empty project with headings only', async () => {
-    const p = ok(saveProject(emptyData(), { name: 'Empty' }));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Empty' }));
     const ws = (await roundTrip(buildTestCasesWorkbook(p.data, p.id))).getWorksheet('Test Cases')!;
     expect(rowsOf(ws)).toEqual([[...TEST_CASE_HEADERS]]);
   });
@@ -128,7 +128,7 @@ describe('HTML report', () => {
   });
 
   it('handles an empty project gracefully', () => {
-    const p = ok(saveProject(emptyData(), { name: 'Empty' }));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Empty' }));
     const out = generateHtmlReport(p.data, p.id, NOW);
     expect(out).toContain('No test cases in this project yet.');
     expect(out).toContain('No defects have been raised.');

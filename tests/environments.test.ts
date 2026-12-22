@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEnvironmentNames, envPosition, normaliseEnvironments, releaseReadiness } from '../src/domain/environments';
+import { applyEnvironmentNames, envPosition, normaliseData, releaseReadiness } from '../src/domain/environments';
 import { buildReport, projectSlice } from '../src/domain/report';
 import { emptyData, type AppData } from '../src/domain/types';
 import { parseData } from '../src/store/persistence';
@@ -7,6 +7,7 @@ import { TABLES, toRow } from '../src/store/remote';
 import { sampleData, SAMPLE_PROJECT_ID } from '../src/data/sample';
 import { fixedAndRetested, signOffDraft } from '../src/domain/environments';
 import {
+  addDefectRemark,
   retestDefect,
   closeRetestedDefects,
   moveToNextEnvironment,
@@ -18,11 +19,12 @@ import {
 import { TODAY, caseInput, defectInput, execInput, ok, projectWithCase } from './fixtures';
 
 const project = (d: AppData, id: string) => d.projects.find((p) => p.id === id)!;
+const SIGN = { by: 'QA', confirmedBy: 'Dev lead', note: 'All passed' };
 const pass = (d: AppData, caseId: string) => ok(saveExecution(d, execInput(caseId, { status: 'Passed', executedOn: TODAY }), TODAY)).data;
 
 describe('environments on a project', () => {
   it('gives new projects Dev → UAT → Production, starting in Dev', () => {
-    const p = ok(saveProject(emptyData(), { name: 'A' }));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'A' }));
     const proj = project(p.data, p.id);
     expect(proj.environments.map((e) => e.name)).toEqual(['Dev', 'UAT', 'Production']);
     expect(proj.currentEnvId).toBe(proj.environments[0].id);
@@ -30,12 +32,12 @@ describe('environments on a project', () => {
   });
 
   it('accepts a custom ordered list and rejects duplicates or an empty list', () => {
-    const p = ok(saveProject(emptyData(), { name: 'A' }, ['QA', ' SIT ', 'Pre-prod', 'Live']));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'A' }, ['QA', ' SIT ', 'Pre-prod', 'Live']));
     expect(project(p.data, p.id).environments.map((e) => e.name)).toEqual(['QA', 'SIT', 'Pre-prod', 'Live']);
-    const dup = saveProject(emptyData(), { name: 'B' }, ['Dev', 'dev']);
+    const dup = saveProject(emptyData(), { qaEngineer: 'QA', name: 'B' }, ['Dev', 'dev']);
     expect(dup.ok).toBe(false);
     if (!dup.ok) expect(dup.errors.environments).toMatch(/listed twice/);
-    expect(saveProject(emptyData(), { name: 'C' }, [' ', '']).ok).toBe(false);
+    expect(saveProject(emptyData(), { qaEngineer: 'QA', name: 'C' }, [' ', '']).ok).toBe(false);
   });
 
   it('lets environments already reached be renamed but not removed', () => {
@@ -54,12 +56,13 @@ describe('environments on a project', () => {
       defects: [{ id: 'd', projectId: 'p', bugId: 'BUG-1' }],
     });
     const data = parseData(legacy);
-    expect(data.projects[0]).toMatchObject({ currentEnvId: 'env-dev', stageHistory: [] });
+    expect(data.projects[0]).toMatchObject({ currentEnvId: 'env-dev', stageHistory: [], qaEngineer: '' });
+    expect(data.defects[0].remarks).toEqual([]);
     expect(data.projects[0].environments).toHaveLength(3);
     expect(data.executions[0].environmentId).toBe('env-dev');
     expect(data.defects[0].environmentId).toBe('env-dev');
     // Already-normalised data is unchanged.
-    expect(normaliseEnvironments(sampleData())).toEqual(sampleData());
+    expect(normaliseData(sampleData())).toEqual(sampleData());
   });
 
   it('syncs the environment columns to the server', () => {
@@ -84,7 +87,7 @@ describe('moving a project to the next environment', () => {
   });
 
   it('requires a test case to move an empty project', () => {
-    const p = ok(saveProject(emptyData(), { name: 'Empty' }));
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Empty' }));
     expect(releaseReadiness(p.data, p.id).blockers).toContain('There are no test cases in scope');
   });
 
@@ -93,10 +96,13 @@ describe('moving a project to the next environment', () => {
     const passed = pass(data, caseId);
     expect(releaseReadiness(passed, projectId).ready).toBe(true);
 
-    const moved = ok(moveToNextEnvironment(passed, projectId, { by: 'QA lead', note: 'Dev confirmed UAT deploy' }, new Date('2026-12-20T10:00:00Z'))).data;
+    const unsigned = moveToNextEnvironment(passed, projectId, { by: ' ', note: '' });
+    expect(unsigned.ok).toBe(false);
+    if (!unsigned.ok) expect(Object.keys(unsigned.errors).sort()).toEqual(['by', 'confirmedBy', 'note']);
+    const moved = ok(moveToNextEnvironment(passed, projectId, { by: 'QA lead', confirmedBy: 'Dev', note: 'Dev confirmed UAT deploy' }, new Date('2026-12-20T10:00:00Z'))).data;
     const proj = project(moved, projectId);
     expect(envPosition(proj).current.name).toBe('UAT');
-    expect(proj.stageHistory).toEqual([{ from: 'env-dev', to: 'env-uat', at: '2026-12-20T10:00:00.000Z', by: 'QA lead', note: 'Dev confirmed UAT deploy' }]);
+    expect(proj.stageHistory).toEqual([{ from: 'env-dev', to: 'env-uat', at: '2026-12-20T10:00:00.000Z', by: 'QA lead', confirmedBy: 'Dev', note: 'Dev confirmed UAT deploy' }]);
 
     // UAT has no results yet; Dev results are kept.
     expect(projectSlice(moved, projectId).executions).toHaveLength(0);
@@ -109,11 +115,11 @@ describe('moving a project to the next environment', () => {
     const uatRun = ok(saveExecution(moved, execInput(caseId, { environmentId: 'env-dev', executedOn: TODAY }), TODAY));
     expect(uatRun.data.executions.find((e) => e.id === uatRun.id)!.environmentId).toBe('env-uat');
 
-    const prod = ok(moveToNextEnvironment(uatRun.data, projectId)).data;
+    const prod = ok(moveToNextEnvironment(uatRun.data, projectId, SIGN)).data;
     const final = envPosition(project(prod, projectId));
     expect(final).toMatchObject({ final: true, next: undefined });
     expect(final.current.name).toBe('Production');
-    const again = moveToNextEnvironment(pass(prod, caseId), projectId);
+    const again = moveToNextEnvironment(pass(prod, caseId), projectId, SIGN);
     expect(again.ok).toBe(false);
     if (!again.ok) expect(again.errors.stage).toMatch(/final environment/);
   });
@@ -154,32 +160,43 @@ describe('retesting a defect', () => {
   it('a passing retest records a run in the current environment and closes the defect', () => {
     const { data, projectId, caseId, defectId } = setup();
     expect(fixedAndRetested(data.defects[0], data)).toBe(false);
-    const r = ok(retestDefect(data, defectId, { status: 'Passed', executedOn: TODAY, tester: 'QA' }, TODAY)).data;
+    const r = ok(retestDefect(data, defectId, { status: 'Passed', remark: 'Fixed on build 2', executedOn: TODAY, tester: 'QA' }, TODAY)).data;
     const d = r.defects.find((x) => x.id === defectId)!;
     expect(d.status).toBe('Closed');
     expect(fixedAndRetested(d, r)).toBe(true);
     expect(r.executions.filter((e) => e.testCaseId === caseId).map((e) => e.status)).toEqual(['Failed', 'Passed']);
+    expect(d.remarks).toEqual([{ text: 'Fixed on build 2', by: 'QA', at: expect.any(String), context: 'Retest passed in Dev' }]);
     expect(releaseReadiness(r, projectId).ready).toBe(true);
     expect(signOffDraft(r, projectId)).toBe('All 1 test case passed in Dev. Fixed and retested: BUG-001. No open defects.');
   });
 
   it('a failing retest needs an actual result and reopens the defect', () => {
     const { data, defectId } = setup();
-    const missing = retestDefect(data, defectId, { status: 'Failed', executedOn: TODAY }, TODAY);
+    const missing = retestDefect(data, defectId, { status: 'Failed', remark: 'x', tester: 'QA', executedOn: TODAY }, TODAY);
     expect(missing.ok).toBe(false);
-    const r = ok(retestDefect(data, defectId, { status: 'Failed', actualResult: 'Still broken', executedOn: TODAY }, TODAY)).data;
+    const unsigned = retestDefect(data, defectId, { status: 'Passed', remark: ' ', tester: '', executedOn: TODAY }, TODAY);
+    expect(unsigned.ok).toBe(false);
+    if (!unsigned.ok) expect(unsigned.errors).toMatchObject({ remark: expect.any(String), tester: expect.any(String) });
+    const r = ok(retestDefect(data, defectId, { status: 'Failed', remark: 'Still broken on build 2', tester: 'QA', actualResult: 'Still broken', executedOn: TODAY }, TODAY)).data;
     expect(r.defects[0].status).toBe('Reopened');
     expect(fixedAndRetested(r.defects[0], r)).toBe(false);
   });
 
   it('cannot retest a closed defect; an unlinked defect is closed without a run', () => {
     const closed = setup('Closed');
-    expect(retestDefect(closed.data, closed.defectId, { status: 'Passed', executedOn: TODAY }, TODAY).ok).toBe(false);
+    expect(retestDefect(closed.data, closed.defectId, { status: 'Passed', remark: 'ok', tester: 'QA', executedOn: TODAY }, TODAY).ok).toBe(false);
     const { data, projectId } = projectWithCase();
     const bug = ok(saveDefect(data, defectInput(projectId, { status: 'Open' })));
-    const r = ok(retestDefect(bug.data, bug.id, { status: 'Passed', executedOn: TODAY }, TODAY)).data;
+    const r = ok(retestDefect(bug.data, bug.id, { status: 'Passed', remark: 'ok', tester: 'QA', executedOn: TODAY }, TODAY)).data;
     expect(r.defects[0].status).toBe('Closed');
     expect(r.executions).toHaveLength(0);
+  });
+
+  it('adds optional signed remarks to a defect', () => {
+    const { data, defectId } = setup();
+    expect(addDefectRemark(data, defectId, { text: 'Approved', by: ' ' }).ok).toBe(false);
+    const r = ok(addDefectRemark(data, defectId, { text: ' Approved by PO ', by: 'Ama' })).data;
+    expect(r.defects[0].remarks).toEqual([{ text: 'Approved by PO', by: 'Ama', at: expect.any(String) }]);
   });
 
   it('records who confirmed the move', () => {

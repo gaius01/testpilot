@@ -88,6 +88,7 @@ export function textSummary(r: ReportModel): string {
   const lines = [
     `Test Execution Summary – ${r.project.name}`,
     `Environment: ${r.environment.name}`,
+    ...(r.project.qaEngineer ? [`QA engineer: ${r.project.qaEngineer}`] : []),
     `Generated: ${r.generatedAt.slice(0, 16).replace('T', ' ')} UTC`,
     '',
     `Test cases in scope: ${s.total}${s.deprecated ? ` (${s.deprecated} deprecated excluded)` : ''}`,

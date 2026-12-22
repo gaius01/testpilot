@@ -19,8 +19,9 @@ export function RetestDialog({ defect, onClose }: { defect: Defect; onClose: () 
   const [status, setStatus] = useState<'Passed' | 'Failed' | undefined>();
   const [actualResult, setActualResult] = useState('');
   const [notes, setNotes] = useState('');
+  const [remark, setRemark] = useState('');
   const [tester, setTester] = useState(() => {
-    try { return localStorage.getItem(TESTER_KEY) ?? ''; } catch { return ''; }
+    try { return localStorage.getItem(TESTER_KEY) || project?.qaEngineer || ''; } catch { return project?.qaEngineer ?? ''; }
   });
   const [executedOn, setExecutedOn] = useState(todayIso());
   const [errors, setErrors] = useState<ValidationErrors>({});
@@ -28,7 +29,7 @@ export function RetestDialog({ defect, onClose }: { defect: Defect; onClose: () 
   const submit = () => {
     if (!status) return setErrors({ status: 'Choose Passed or Failed' });
     const r = apply(
-      (d) => retestDefect(d, defect.id, { status, actualResult, notes, tester, executedOn }),
+      (d) => retestDefect(d, defect.id, { status, remark, actualResult, notes, tester, executedOn }),
       status === 'Passed' ? `${defect.bugId} retest passed: closed` : `${defect.bugId} retest failed: reopened`,
     );
     if (r.errors) return setErrors(r.errors);
@@ -64,11 +65,20 @@ export function RetestDialog({ defect, onClose }: { defect: Defect; onClose: () 
           ))}
         </fieldset>
         <TextArea label="Actual Result" value={actualResult} onChange={setActualResult} error={errors.actualResult} required={status === 'Failed'} rows={2} placeholder={status === 'Passed' ? 'Optional' : 'What still happens'} />
-        <TextArea label="Notes" value={notes} onChange={setNotes} rows={2} placeholder={`Retest of ${defect.bugId}, build…`} />
+        <TextArea label="Run notes" value={notes} onChange={setNotes} rows={2} placeholder={`Retest of ${defect.bugId}, build…`} />
+        <TextArea
+          label="Remark"
+          value={remark}
+          onChange={setRemark}
+          error={errors.remark}
+          required
+          rows={3}
+          placeholder={status === 'Failed' ? 'What you checked and why it is still failing' : 'What you checked and confirmed, e.g. "Retested on build 2.4.1 in Chrome and Safari: fixed."'}
+        />
         <Field label="Retest date" required error={errors.executedOn}>
           {(id) => <input id={id} type="date" max={todayIso()} value={executedOn} onChange={(e) => setExecutedOn(e.target.value)} />}
         </Field>
-        <TextInput label="Tester" value={tester} onChange={setTester} />
+        <TextInput label="Retested by" value={tester} onChange={setTester} error={errors.tester} required hint="The remark is signed with this name." />
         <button type="submit" hidden />
       </form>
     </Modal>

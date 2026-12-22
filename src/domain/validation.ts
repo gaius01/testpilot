@@ -57,7 +57,7 @@ export function validateProject(
   existing: Project[] = [],
 ): ValidationErrors {
   const errors: ValidationErrors = {};
-  requireFields(input, [['name', 'Project name']], errors);
+  requireFields(input, [['name', 'Project name'], ['qaEngineer', 'QA engineer']], errors);
   if (!errors.name) {
     const name = input.name!.trim().toLowerCase();
     if (existing.some((p) => p.id !== input.id && p.name.trim().toLowerCase() === name)) {

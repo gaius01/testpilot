@@ -127,6 +127,7 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
   const existing = data.projects.find((p) => p.id === editId);
   const [name, setName] = useState(existing?.name ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
+  const [qaEngineer, setQaEngineer] = useState(existing?.qaEngineer ?? '');
   const [modules, setModules] = useState(existing?.modules.join(', ') ?? '');
   const [envs, setEnvs] = useState((existing?.environments ?? DEFAULT_ENVIRONMENTS).map((e) => e.name).join(', '));
   const lockedEnvs = existing ? existing.environments.slice(0, envPosition(existing).index + 1).map((e) => e.name) : [];
@@ -134,7 +135,7 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
 
   const submit = () => {
     const r = apply(
-      (d) => saveProject(d, { ...existing, name, description, modules: modules.split(',') }, envs.split(',')),
+      (d) => saveProject(d, { ...existing, name, qaEngineer, description, modules: modules.split(',') }, envs.split(',')),
       existing ? 'Project updated' : 'Project created',
     );
     if (r.errors) return setErrors(r.errors);
@@ -150,6 +151,7 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
     >
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <TextInput label="Project name" value={name} onChange={setName} error={errors.name} required wide />
+        <TextInput label="QA engineer" value={qaEngineer} onChange={setQaEngineer} error={errors.qaEngineer} required wide placeholder="Full name of the QA engineer responsible" hint="Shown on every report and used as the default tester name." />
         <TextArea label="Description" value={description} onChange={setDescription} placeholder="Scope, release, environments, test approach…" />
         <TextInput label="Modules / features" value={modules} onChange={setModules} placeholder="e.g. Login, Checkout, Payments API" wide />
         <TextInput

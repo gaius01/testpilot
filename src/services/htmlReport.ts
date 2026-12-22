@@ -95,7 +95,7 @@ export function generateHtmlReport(data: AppData, projectId: string, now: Date =
 <title>Test Execution Report – ${e(r.project.name)}</title><style>${CSS}</style></head>
 <body><main>
 <h1>Test Execution Report</h1>
-<p class="meta"><b>${e(r.project.name)}</b> · Environment: <b>${e(r.environment.name)}</b> · Generated ${e(r.generatedAt.slice(0, 16).replace('T', ' '))} UTC</p>
+<p class="meta"><b>${e(r.project.name)}</b> · Environment: <b>${e(r.environment.name)}</b>${r.project.qaEngineer ? ` · QA engineer: <b>${e(r.project.qaEngineer)}</b>` : ''} · Generated ${e(r.generatedAt.slice(0, 16).replace('T', ' '))} UTC</p>
 ${r.project.description ? `<p class="desc">${multiline(r.project.description)}</p>` : ''}
 <h2>Summary</h2>
 <div class="cards">${cards}</div>

@@ -58,6 +58,10 @@ describe('Overview dashboard', () => {
     expect(screen.getByText('Project name is required')).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Project name/), 'Mobile App 1.0');
     await user.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(screen.getByText('QA engineer is required')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/QA engineer/), 'Ama Owusu');
+    await user.click(screen.getByRole('button', { name: 'Create project' }));
+    expect(screen.getByText('Ama Owusu')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mobile App 1.0');
     expect(screen.getByText('This project has no test cases yet')).toBeInTheDocument();
   });
@@ -196,11 +200,13 @@ describe('Importing test cases and bug reports', () => {
     const importBtn = screen.getByRole('button', { name: 'Import 2 test cases' });
     expect(importBtn).toBeDisabled();
     await user.type(screen.getByLabelText('New project name'), 'Shop Cart');
+    expect(importBtn).toBeDisabled();
+    await user.type(screen.getByLabelText('QA engineer'), 'Ama Owusu');
     await user.click(importBtn);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Test Cases');
     const data = stored();
-    expect(data.projects.map((p) => p.name)).toEqual(['Shop Cart']);
+    expect(data.projects.map((p) => [p.name, p.qaEngineer])).toEqual([['Shop Cart', 'Ama Owusu']]);
     expect(data.testCases.map((t) => t.caseId).sort()).toEqual(['TC-CART-001', 'TC-CART-002']);
 
     await user.click(screen.getByText('Add one item'));
@@ -265,7 +271,7 @@ describe('Release pipeline', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
     expect(within(dialog).getByText(/Add a sign-off summary/)).toBeInTheDocument();
     await user.type(summary, 'Developer deployed build 1.0.1');
-    await user.type(within(dialog).getByLabelText(/Confirmed by/), 'A. Mensah');
+    await user.type(within(dialog).getByLabelText(/Approved by/), 'A. Mensah');
     await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
 
     const p = stored().projects.find((x) => x.id === projectId)!;
@@ -295,6 +301,10 @@ describe('Retesting a bug from the Defects page', () => {
     expect(within(dialog).getByText('Choose Passed or Failed')).toBeInTheDocument();
     await user.click(within(dialog).getByLabelText(/Passed – bug is fixed/));
     await user.click(within(dialog).getByRole('button', { name: 'Save retest' }));
+    expect(within(dialog).getByText(/A remark is required/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Retested by/)).toHaveValue('QA');
+    await user.type(within(dialog).getByLabelText(/^Remark/), 'Retested on build 1.0.2: login works.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save retest' }));
 
     const saved = stored();
     expect(saved.defects[0].status).toBe('Closed');
@@ -302,11 +312,17 @@ describe('Retesting a bug from the Defects page', () => {
     expect(runs.map((r) => r.status)).toEqual(['Failed', 'Passed']);
     expect(runs[1]).toMatchObject({ environmentId: 'env-dev', notes: 'Retest of BUG-001' });
     expect(screen.getAllByText('✓ Fixed & retested').length).toBeGreaterThan(0);
+    expect(saved.defects[0].remarks[0]).toMatchObject({ text: 'Retested on build 1.0.2: login works.', by: 'QA', context: 'Retest passed in Dev' });
+    expect(screen.getByText('Retested on build 1.0.2: login works.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await user.click(screen.getByRole('button', { name: 'Move to UAT →' }));
     const move = screen.getByRole('dialog', { name: 'Move to UAT' });
     expect(within(move).getByLabelText(/Sign-off summary/)).toHaveValue('All 1 test case passed in Dev. Fixed and retested: BUG-001. No open defects.');
+    expect(within(move).getByLabelText(/Moved by/)).toHaveValue('QA');
+    await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
+    expect(within(move).getByText(/Enter who approved the move/)).toBeInTheDocument();
+    await user.type(within(move).getByLabelText(/Approved by/), 'Dev lead');
     await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
     expect(stored().projects[0].currentEnvId).toBe('env-uat');
 

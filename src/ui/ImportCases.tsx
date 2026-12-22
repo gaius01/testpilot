@@ -39,6 +39,7 @@ export function ImportCases({ startNew, onClose, onDone }: { startNew?: boolean;
   const [skip, setSkip] = useState<Set<number>>(new Set());
   const [toNew, setToNew] = useState(startNew || !project);
   const [newName, setNewName] = useState('');
+  const [qaEngineer, setQaEngineer] = useState(project?.qaEngineer ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dragOver, setDragOver] = useState(false);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -98,7 +99,7 @@ export function ImportCases({ startNew, onClose, onDone }: { startNew?: boolean;
     const count = `${inputs.length} test case${inputs.length === 1 ? '' : 's'}`;
     const r = toNew
       ? apply((d): OpResult => {
-          const p = saveProject(d, { name: newName, description: `Imported from ${source!.name}`, modules: [] });
+          const p = saveProject(d, { name: newName, qaEngineer, description: `Imported from ${source!.name}`, modules: [] });
           if (!p.ok) return p;
           const imported = importTestCases(p.data, p.id, inputs);
           return imported.ok ? { ...imported, id: p.id } : imported;
@@ -118,7 +119,7 @@ export function ImportCases({ startNew, onClose, onDone }: { startNew?: boolean;
       <button className="btn ghost" onClick={() => { setSource(null); setSkip(new Set()); }}>← Choose another file</button>
       <span className="spacer" />
       <button className="btn ghost" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={!preview?.valid.length || (toNew && !newName.trim())} onClick={runImport}>
+      <button className="btn primary" disabled={!preview?.valid.length || (toNew && (!newName.trim() || !qaEngineer.trim()))} onClick={runImport}>
         Import {preview?.valid.length ?? 0} test case{preview?.valid.length === 1 ? '' : 's'}
       </button>
     </>
@@ -184,10 +185,13 @@ export function ImportCases({ startNew, onClose, onDone }: { startNew?: boolean;
             )}
             <label className="check"><input type="radio" checked={toNew} onChange={() => setToNew(true)} /> New project</label>
             {toNew && (
-              <input type="text" aria-label="New project name" placeholder="Project name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              <>
+                <input type="text" aria-label="New project name" placeholder="Project name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                <input type="text" aria-label="QA engineer" placeholder="QA engineer" value={qaEngineer} onChange={(e) => setQaEngineer(e.target.value)} />
+              </>
             )}
           </div>
-          {(errors.name || errors.file || errors.projectId) && <div className="form-error" role="alert">{errors.name ?? errors.file ?? errors.projectId}</div>}
+          {(errors.name || errors.qaEngineer || errors.file || errors.projectId) && <div className="form-error" role="alert">{errors.name ?? errors.qaEngineer ?? errors.file ?? errors.projectId}</div>}
           {preview.missingColumns.length > 0 && (
             <div className="form-error" role="alert">
               Missing column{preview.missingColumns.length > 1 ? 's' : ''}: {preview.missingColumns.join(', ')}. Check the headings in the first row.

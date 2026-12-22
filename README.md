@@ -6,7 +6,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 **Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-130%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-132%20passing-brightgreen)
 
 ---
 
@@ -14,7 +14,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 | Area | What you can do |
 |---|---|
-| **Projects** | Create, edit and delete test projects with descriptions. Organise test cases by module/feature. See case counts per project and per module. |
+| **Projects** | Create, edit and delete test projects with descriptions and the **QA engineer** responsible (required; shown on every report and used as the default tester). Organise test cases by module/feature. See case counts per project and per module. |
 | **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
 | **Import & AI** | Create test cases from a CSV, Excel or JSON file, or paste the reply from an AI tool (ChatGPT, Claude, Gemini…). A built-in prompt and CSV template tell the AI exactly what to produce. A preview shows every row, flags problems, lets you remove rows, and imports into the current project or a brand-new one. Imported cases are ordinary test cases you can edit. |
 | **Environments** | Each project moves through an ordered list of environments (default **Dev → UAT → Production**, editable). Results are recorded in the current environment. **Move to UAT / Production** is enabled only when every in-scope case has passed there and no defect is open; the next environment starts with every case *Not executed*, and earlier results are kept. Each move records who, when and a note. |
@@ -98,7 +98,9 @@ Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), step
 - The sidebar and the Overview's **Release pipeline** show where the project is, e.g. Dev ✓ → **UAT** → Production.
 - New runs are always recorded in the current environment. The dashboard, Test Cases list and reports show the current environment's results; the Overview's *Results from* filter and every run history show earlier ones.
 - **Move to the next environment** is blocked until, in the current environment, every non-deprecated test case's latest run is **Passed**, and no defect anywhere in the project is open (anything other than Closed or Rejected). The panel lists exactly what is blocking.
-- Retesting: when a case passes and it has defects marked *Fixed* or *Ready for Retest*, the Execution page offers to close them.
+- Retesting: open a defect and click **Retest**. The result is recorded as a run of the linked case in the current environment; *Passed* closes the defect and *Failed* reopens it. A **remark signed with the retester's name is required**. Closed defects whose case then passed are tagged *Fixed & retested*, and the case shows *Bug fixed*. The Execution page also offers to close *Fixed* / *Ready for Retest* defects when their case passes.
+- Moving is a sign-off: it requires **Moved by**, **Approved by** (e.g. the developer) and a **sign-off summary** (pre-filled with what passed and which bugs were fixed). All three are kept in the project's history.
+- Remarks: any defect can carry extra named remarks (e.g. an approval). They appear on the bug report.
 - Environments already reached can be renamed but not removed; later ones can be added, removed or reordered in **Edit project**. The last environment is the final one.
 
 ## How results are calculated
@@ -175,7 +177,7 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 
 ## Automated tests
 
-`npm test` runs **130 tests** in 11 suites:
+`npm test` runs **132 tests** in 11 suites:
 
 | Suite | Covers |
 |---|---|
