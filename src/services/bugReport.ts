@@ -7,6 +7,8 @@ export interface BugReportItem {
   defect: Defect;
   testCase?: TestCase;
   execution?: Execution;
+  /** Name of the environment (stage) the defect was found in. */
+  environmentName?: string;
   /** Image source to embed for image evidence (data URL, or a signed URL when signed in). */
   evidenceSrc?: string;
 }
@@ -16,6 +18,7 @@ export function bugReportItems(data: AppData, defects: Defect[]): BugReportItem[
     defect,
     testCase: data.testCases.find((t) => t.id === defect.testCaseId),
     execution: data.executions.find((x) => x.id === defect.executionId),
+    environmentName: data.projects.find((p) => p.id === defect.projectId)?.environments.find((e) => e.id === defect.environmentId)?.name,
     evidenceSrc: defect.evidence?.type.startsWith('image/') ? defect.evidence.dataUrl : undefined,
   }));
 }
@@ -93,9 +96,9 @@ function sheet(item: BugReportItem, projectName: string, generated: string): str
   let n = 0;
   const section = (title: string, html: string) => `<section><h2><span class="n">${++n}</span>${e(title)}</h2>${html}</section>`;
   const meta: [string, string][] = [
-    ['Project', projectName],
     ['Module', d.module],
-    ['Environment', d.environment],
+    ['Found in', item.environmentName ?? ''],
+    ['Build / device', d.environment],
     ['Reported', fmtDate(d.createdAt)],
     ['Last updated', fmtDate(d.updatedAt)],
     ['Found by', ex?.tester || '—'],

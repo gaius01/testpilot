@@ -8,14 +8,15 @@ import { deleteDefect, moduleList, saveDefect } from '../../store/operations';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
+import { envName } from '../../domain/environments';
 import { BugReport } from '../BugReport';
 
 const SEVERITY_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
 
-interface DefectFilters { module?: string; severity?: string; status?: string; priority?: string; search?: string; openOnly?: boolean }
+interface DefectFilters { env?: string; module?: string; severity?: string; status?: string; priority?: string; search?: string; openOnly?: boolean }
 
 export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId } = useStore();
+  const { data, projectId, project } = useStore();
   const [f, setF] = useState<DefectFilters>({});
   const [editing, setEditing] = useState<Partial<Defect> | null>(null);
   const [viewId, setViewId] = useState<string | null>(focus?.defectId ?? null);
@@ -24,13 +25,15 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
     if (focus?.defectId) setViewId(focus.defectId);
   }, [focus]);
 
-  const slice = useMemo(() => projectSlice(data, projectId), [data, projectId]);
+  // Defects from every environment: an open one anywhere blocks the next move.
+  const slice = useMemo(() => projectSlice(data, projectId, 'all'), [data, projectId]);
   const modules = useMemo(() => moduleList(data, projectId), [data, projectId]);
   const caseIdOf = (id?: string) => slice.cases.find((c) => c.id === id)?.caseId;
   const rows = useMemo(() => {
     const q = f.search?.trim().toLowerCase();
     return slice.defects
       .filter((d) =>
+        (!f.env || d.environmentId === f.env) &&
         (!f.module || d.module === f.module) &&
         (!f.severity || d.severity === f.severity) &&
         (!f.status || d.status === f.status) &&
@@ -60,6 +63,15 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           <span>Search</span>
           <input type="search" value={f.search ?? ''} onChange={(e) => set('search')(e.target.value)} placeholder="Bug ID or title" aria-label="Search defects" />
         </label>
+        {project && project.environments.length > 1 && (
+          <label className="filter">
+            <span>Found in</span>
+            <select value={f.env ?? ''} onChange={(e) => set('env')(e.target.value)} aria-label="Found in">
+              <option value="">All</option>
+              {project.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          </label>
+        )}
         <FilterSelect label="Module" value={f.module ?? ''} options={modules} onChange={set('module')} />
         <FilterSelect label="Severity" value={f.severity ?? ''} options={SEVERITIES} onChange={set('severity')} />
         <FilterSelect label="Priority" value={f.priority ?? ''} options={PRIORITIES} onChange={set('priority')} />
@@ -74,12 +86,13 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
       ) : (
         <div className="table-wrap">
           <table className="table clickable">
-            <thead><tr><th>Bug ID</th><th>Title</th><th>Module</th><th>Severity</th><th>Priority</th><th>Status</th><th>Test case</th><th>Raised</th></tr></thead>
+            <thead><tr><th>Bug ID</th><th>Title</th><th>Found in</th><th>Module</th><th>Severity</th><th>Priority</th><th>Status</th><th>Test case</th><th>Raised</th></tr></thead>
             <tbody>
               {rows.map((d) => (
                 <tr key={d.id} onClick={() => setViewId(d.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewId(d.id)}>
                   <td className="mono">{d.bugId}</td>
                   <td className="wrap">{d.title}</td>
+                  <td>{envName(project, d.environmentId)}</td>
                   <td>{d.module}</td>
                   <td><Badge value={d.severity} /></td>
                   <td><Badge value={d.priority} /></td>
@@ -110,6 +123,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           <dl className="details">
             <Detail label="Bug ID" value={<span className="mono">{viewing.bugId}</span>} />
             <Detail label="Module" value={viewing.module} />
+            <Detail label="Found in" value={envName(project, viewing.environmentId)} />
             <Detail label="Severity" value={<Badge value={viewing.severity} />} />
             <Detail label="Priority" value={<Badge value={viewing.priority} />} />
             <Detail label="Status" value={<Badge value={viewing.status} />} />
@@ -117,7 +131,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           </dl>
           <dl className="details stacked-details">
             <Detail label="Description" value={<pre>{viewing.description}</pre>} />
-            <Detail label="Environment" value={viewing.environment} />
+            <Detail label="Environment details" value={viewing.environment} />
             <Detail label="Preconditions" value={<pre>{viewing.preconditions}</pre>} />
             <Detail label="Steps to reproduce" value={<pre>{viewing.stepsToReproduce}</pre>} />
             <Detail label="Expected result" value={<pre>{viewing.expectedResult}</pre>} />
@@ -145,8 +159,8 @@ function DeleteDefect({ d, onDone }: { d: Defect; onDone: () => void }) {
 }
 
 export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Defect>; onClose: () => void; onSaved: (id: string) => void }) {
-  const { data, projectId, apply } = useStore();
-  const slice = projectSlice(data, projectId);
+  const { data, projectId, project, apply } = useStore();
+  const slice = projectSlice(data, projectId, 'all');
   const modules = moduleList(data, projectId);
   const latest = latestExecutions(slice.executions);
   const isEdit = Boolean(initial.id);
@@ -154,6 +168,7 @@ export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Def
     bugId: initial.bugId ?? suggestBugId(slice.defects.map((x) => x.bugId)),
     title: '', description: '', module: '', preconditions: '', stepsToReproduce: '', expectedResult: '', actualResult: '',
     environment: '',
+    environmentId: project?.currentEnvId,
     ...initial,
     projectId,
   }));
@@ -206,7 +221,14 @@ export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Def
             </>
           )}
         </Field>
-        <TextInput label="Environment" value={d.environment ?? ''} onChange={set('environment')} error={errors.environment} required placeholder="e.g. STAGING build 2.4.1, Chrome 131" />
+        <Field label="Found in" required error={errors.environmentId}>
+          {(id) => (
+            <select id={id} value={d.environmentId ?? ''} onChange={(e) => set('environmentId')(e.target.value)}>
+              {project?.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          )}
+        </Field>
+        <TextInput label="Environment details" value={d.environment ?? ''} onChange={set('environment')} error={errors.environment} required placeholder="e.g. build 2.4.1, Chrome 131 on Windows 11" />
         <Select label="Severity" value={d.severity ?? ''} options={SEVERITIES} onChange={set('severity')} error={errors.severity} required />
         <Select label="Priority" value={d.priority ?? ''} options={PRIORITIES} onChange={set('priority')} error={errors.priority} required />
         <Select label="Defect status" value={d.status ?? ''} options={DEFECT_STATUSES} onChange={set('status')} error={errors.status} required />

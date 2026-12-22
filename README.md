@@ -6,7 +6,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 **Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-113%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-124%20passing-brightgreen)
 
 ---
 
@@ -17,6 +17,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 | **Projects** | Create, edit and delete test projects with descriptions. Organise test cases by module/feature. See case counts per project and per module. |
 | **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
 | **Import & AI** | Create test cases from a CSV, Excel or JSON file, or paste the reply from an AI tool (ChatGPT, Claude, Gemini…). A built-in prompt and CSV template tell the AI exactly what to produce. A preview shows every row, flags problems, lets you remove rows, and imports into the current project or a brand-new one. Imported cases are ordinary test cases you can edit. |
+| **Environments** | Each project moves through an ordered list of environments (default **Dev → UAT → Production**, editable). Results are recorded in the current environment. **Move to UAT / Production** is enabled only when every in-scope case has passed there and no defect is open; the next environment starts with every case *Not executed*, and earlier results are kept. Each move records who, when and a note. |
 | **Execution** | Execute a test case beside its read-only definition. Record Actual Result, status (**Passed / Failed / Blocked**), tester notes, execution date, tester and an evidence attachment. Edit or delete individual runs. Every run is kept as history. |
 | **Defects** | After a failure, raise a defect pre-filled from the test case and the failed run. Fields: Bug ID, title, description, module, preconditions, steps to reproduce, expected/actual result, severity, priority, environment, evidence, status. Link defects to test cases. Filter by module, severity, priority and status. Open a styled **bug report** for one defect or every filtered defect, save it as PDF (one report per page) or download it as HTML to share. |
 | **Dashboard** | Total, Passed, Failed, Blocked and Not Executed counts, execution progress, pass rate, defects raised and severity breakdown, plus a per-module table. Filter by module, priority, test type and execution status. |
@@ -92,6 +93,14 @@ Pre-generated outputs are in [`samples/`](samples/):
 
 Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), steps given as a JSON list are numbered, and unknown values fall back to the default with a note in the preview. The import is all-or-nothing: rows with problems are skipped before anything is saved. The rules live in [`src/domain/importCases.ts`](src/domain/importCases.ts).
 
+## Environments and moving a release
+
+- The sidebar and the Overview's **Release pipeline** show where the project is, e.g. Dev ✓ → **UAT** → Production.
+- New runs are always recorded in the current environment. The dashboard, Test Cases list and reports show the current environment's results; the Overview's *Results from* filter and every run history show earlier ones.
+- **Move to the next environment** is blocked until, in the current environment, every non-deprecated test case's latest run is **Passed**, and no defect anywhere in the project is open (anything other than Closed or Rejected). The panel lists exactly what is blocking.
+- Retesting: when a case passes and it has defects marked *Fixed* or *Ready for Retest*, the Execution page offers to close them.
+- Environments already reached can be renamed but not removed; later ones can be added, removed or reordered in **Edit project**. The last environment is the final one.
+
 ## How results are calculated
 
 These rules are applied in one place ([`src/domain/metrics.ts`](src/domain/metrics.ts)) and reused by the dashboard, the Excel exports and the HTML report, so every output shows the same numbers.
@@ -130,6 +139,7 @@ src/
     validation.ts      Field-level validation rules
     metrics.ts         Latest-run resolution, summary metrics, per-module breakdown
     filters.ts         Dashboard/list filters and defect scoping
+    environments.ts    Release environments: readiness/blockers, editing the list, legacy data
     report.ts          Report model shared by every export
     importCases.ts     Import parsing, column matching, preview validation, AI prompt and template
     ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
@@ -165,10 +175,11 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 
 ## Automated tests
 
-`npm test` runs **113 tests** in 10 suites:
+`npm test` runs **124 tests** in 11 suites:
 
 | Suite | Covers |
 |---|---|
+| `environments.test.ts` | Default and custom environments, rename/remove rules, legacy data, server columns, blockers, moving, fresh results per environment, retest-and-close |
 | `import.test.ts` | CSV/TSV/JSON/AI-reply parsing, loose headings, value normalising, ID generation and duplicates, all-or-nothing import, Excel export → import round trip |
 | `bugReport.test.ts` | Bug report content, HTML escaping, embedded image evidence, one page per defect |
 | `validation.test.ts` | Required fields, enum allow-lists, ID format and uniqueness, valid and invalid execution statuses, date rules, evidence size |

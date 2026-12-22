@@ -5,7 +5,8 @@ import { projectSlice } from '../../domain/report';
 import { todayIso } from '../../domain/ids';
 import { EXECUTION_STATUSES, NOT_EXECUTED, PRIORITIES, RUN_STATUSES, TEST_TYPES, type Defect, type Execution as Run, type TestCase } from '../../domain/types';
 import type { ValidationErrors } from '../../domain/validation';
-import { defectDraftFromExecution, deleteExecution, moduleList, saveExecution } from '../../store/operations';
+import { closeRetestedDefects, defectDraftFromExecution, defectsAwaitingRetest, deleteExecution, moduleList, saveExecution } from '../../store/operations';
+import { envName } from '../../domain/environments';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
@@ -14,7 +15,7 @@ import { DefectForm } from './Defects';
 const TESTER_KEY = 'testpilot:tester';
 
 export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId } = useStore();
+  const { data, projectId, project } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [selectedId, setSelectedId] = useState<string | null>(focus?.caseId ?? null);
   useEffect(() => {
@@ -38,7 +39,9 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
       <header className="page-head">
         <div>
           <h1>Test Execution</h1>
-          <p className="muted">{done} of {executable.length} test cases executed</p>
+          <p className="muted">
+            Recording results in <b className="env-tag">{envName(project, project?.currentEnvId)}</b> · {done} of {executable.length} test cases executed there
+          </p>
         </div>
       </header>
       <section className="filters" aria-label="Execution filters">
@@ -96,6 +99,9 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [defectDraft, setDefectDraft] = useState<Partial<Defect> | null>(null);
   const [lastFailedId, setLastFailedId] = useState<string | null>(null);
+  const [justPassed, setJustPassed] = useState(false);
+  const project = data.projects.find((p) => p.id === tc.projectId);
+  const awaitingRetest = defectsAwaitingRetest(data, tc.id);
   const editing = Boolean(run.id);
   const linkedDefects = data.defects.filter((d) => d.testCaseId === tc.id);
   const set = <K extends keyof Run>(k: K) => (v: Run[K]) => setRun((r) => ({ ...r, [k]: v }));
@@ -110,6 +116,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
     }
     setErrors({});
     setLastFailedId(run.status === 'Failed' ? r.id! : null);
+    setJustPassed(run.status === 'Passed' && !editing);
     setRun(blankRun(tc));
   };
 
@@ -139,6 +146,15 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
         <div className="callout fail" role="status">
           <span><b>{tc.caseId} failed.</b> Raise a defect linked to this test case and execution?</span>
           <button className="btn danger" onClick={() => setDefectDraft(defectDraftFromExecution(tc, failedRun))}>Raise defect</button>
+        </div>
+      )}
+
+      {justPassed && awaitingRetest.length > 0 && (
+        <div className="callout pass" role="status">
+          <span><b>Retest passed.</b> Close {awaitingRetest.map((d) => `${d.bugId} (${d.status})`).join(', ')}?</span>
+          <button className="btn primary" onClick={() => { apply((d) => closeRetestedDefects(d, tc.id), `${awaitingRetest.map((d) => d.bugId).join(', ')} closed`); setJustPassed(false); }}>
+            Close defect{awaitingRetest.length > 1 ? 's' : ''}
+          </button>
         </div>
       )}
 
@@ -172,13 +188,14 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
       <h3>Execution history ({history.length})</h3>
       {history.length === 0 ? <p className="muted">No runs recorded yet.</p> : (
         <table className="table compact">
-          <thead><tr><th>Date</th><th>Status</th><th>Actual result / notes</th><th>Tester</th><th>Evidence</th><th /></tr></thead>
+          <thead><tr><th>Date</th><th>Environment</th><th>Status</th><th>Actual result / notes</th><th>Tester</th><th>Evidence</th><th /></tr></thead>
           <tbody>
             {history.map((e, i) => {
               const defects = data.defects.filter((d) => d.executionId === e.id);
               return (
                 <tr key={e.id} className={i === 0 ? 'current' : ''}>
                   <td>{e.executedOn}{i === 0 && <div className="muted small">latest</div>}</td>
+                  <td>{envName(project, e.environmentId)}</td>
                   <td><Badge value={e.status} /></td>
                   <td className="wrap">{e.actualResult}{e.notes && <div className="muted small">{e.notes}</div>}
                     {defects.map((d) => <div key={d.id}><button className="link small" onClick={() => navigate({ page: 'defects', defectId: d.id })}>{d.bugId}</button></div>)}

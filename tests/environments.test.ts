@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { applyEnvironmentNames, envPosition, normaliseEnvironments, releaseReadiness } from '../src/domain/environments';
+import { buildReport, projectSlice } from '../src/domain/report';
+import { emptyData, type AppData } from '../src/domain/types';
+import { parseData } from '../src/store/persistence';
+import { TABLES, toRow } from '../src/store/remote';
+import { sampleData, SAMPLE_PROJECT_ID } from '../src/data/sample';
+import {
+  closeRetestedDefects,
+  moveToNextEnvironment,
+  saveDefect,
+  saveExecution,
+  saveProject,
+  saveTestCase,
+} from '../src/store/operations';
+import { TODAY, caseInput, defectInput, execInput, ok, projectWithCase } from './fixtures';
+
+const project = (d: AppData, id: string) => d.projects.find((p) => p.id === id)!;
+const pass = (d: AppData, caseId: string) => ok(saveExecution(d, execInput(caseId, { status: 'Passed', executedOn: TODAY }), TODAY)).data;
+
+describe('environments on a project', () => {
+  it('gives new projects Dev → UAT → Production, starting in Dev', () => {
+    const p = ok(saveProject(emptyData(), { name: 'A' }));
+    const proj = project(p.data, p.id);
+    expect(proj.environments.map((e) => e.name)).toEqual(['Dev', 'UAT', 'Production']);
+    expect(proj.currentEnvId).toBe(proj.environments[0].id);
+    expect(proj.stageHistory).toEqual([]);
+  });
+
+  it('accepts a custom ordered list and rejects duplicates or an empty list', () => {
+    const p = ok(saveProject(emptyData(), { name: 'A' }, ['QA', ' SIT ', 'Pre-prod', 'Live']));
+    expect(project(p.data, p.id).environments.map((e) => e.name)).toEqual(['QA', 'SIT', 'Pre-prod', 'Live']);
+    const dup = saveProject(emptyData(), { name: 'B' }, ['Dev', 'dev']);
+    expect(dup.ok).toBe(false);
+    if (!dup.ok) expect(dup.errors.environments).toMatch(/listed twice/);
+    expect(saveProject(emptyData(), { name: 'C' }, [' ', '']).ok).toBe(false);
+  });
+
+  it('lets environments already reached be renamed but not removed', () => {
+    const existing = { environments: [{ id: 'a', name: 'Dev' }, { id: 'b', name: 'UAT' }, { id: 'c', name: 'Prod' }], currentEnvId: 'b' };
+    const renamed = applyEnvironmentNames(['Development', 'User acceptance', 'Staging', 'Prod'], existing);
+    expect(renamed).toEqual({ environments: [{ id: 'a', name: 'Development' }, { id: 'b', name: 'User acceptance' }, { id: expect.stringMatching(/^env-/), name: 'Staging' }, { id: 'c', name: 'Prod' }] });
+    expect(applyEnvironmentNames(['Dev'], existing)).toEqual({ error: expect.stringMatching(/already have results/) });
+  });
+
+  it('normalises data saved before environments existed', () => {
+    const legacy = JSON.stringify({
+      version: 1,
+      projects: [{ id: 'p', name: 'Old', description: '', modules: [], createdAt: '2026-01-01T00:00:00.000Z' }],
+      testCases: [],
+      executions: [{ id: 'x', projectId: 'p', testCaseId: 't', status: 'Passed' }],
+      defects: [{ id: 'd', projectId: 'p', bugId: 'BUG-1' }],
+    });
+    const data = parseData(legacy);
+    expect(data.projects[0]).toMatchObject({ currentEnvId: 'env-dev', stageHistory: [] });
+    expect(data.projects[0].environments).toHaveLength(3);
+    expect(data.executions[0].environmentId).toBe('env-dev');
+    expect(data.defects[0].environmentId).toBe('env-dev');
+    // Already-normalised data is unchanged.
+    expect(normaliseEnvironments(sampleData())).toEqual(sampleData());
+  });
+
+  it('syncs the environment columns to the server', () => {
+    const d = sampleData();
+    const [projects, , executions, defects] = TABLES;
+    expect(toRow(projects, d.projects[0] as never, 'u')).toMatchObject({ current_env_id: 'env-dev', stage_history: [], environments: d.projects[0].environments });
+    expect(toRow(executions, d.executions[0] as never, 'u')).toMatchObject({ environment_id: 'env-dev' });
+    expect(toRow(defects, d.defects[0] as never, 'u')).toMatchObject({ environment_id: 'env-dev' });
+  });
+});
+
+describe('moving a project to the next environment', () => {
+  it('lists what blocks the sample project', () => {
+    const r = releaseReadiness(sampleData(), SAMPLE_PROJECT_ID);
+    expect(r.ready).toBe(false);
+    expect(r.blockers.join('\n')).toMatch(/2 not executed yet/);
+    expect(r.blockers.join('\n')).toMatch(/5 failed/);
+    expect(r.blockers.join('\n')).toMatch(/2 blocked/);
+    expect(r.blockers.join('\n')).toMatch(/open defects to retest and close/);
+    const move = moveToNextEnvironment(sampleData(), SAMPLE_PROJECT_ID);
+    expect(move.ok).toBe(false);
+  });
+
+  it('requires a test case to move an empty project', () => {
+    const p = ok(saveProject(emptyData(), { name: 'Empty' }));
+    expect(releaseReadiness(p.data, p.id).blockers).toContain('There are no test cases in scope');
+  });
+
+  it('moves when everything passed, records the move, and starts the next environment fresh', () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const passed = pass(data, caseId);
+    expect(releaseReadiness(passed, projectId).ready).toBe(true);
+
+    const moved = ok(moveToNextEnvironment(passed, projectId, { by: 'QA lead', note: 'Dev confirmed UAT deploy' }, new Date('2026-12-20T10:00:00Z'))).data;
+    const proj = project(moved, projectId);
+    expect(envPosition(proj).current.name).toBe('UAT');
+    expect(proj.stageHistory).toEqual([{ from: 'env-dev', to: 'env-uat', at: '2026-12-20T10:00:00.000Z', by: 'QA lead', note: 'Dev confirmed UAT deploy' }]);
+
+    // UAT has no results yet; Dev results are kept.
+    expect(projectSlice(moved, projectId).executions).toHaveLength(0);
+    expect(projectSlice(moved, projectId, 'env-dev').executions).toHaveLength(1);
+    expect(buildReport(moved, projectId).summary.notExecuted).toBe(1);
+    expect(buildReport(moved, projectId, undefined, 'env-dev').summary.passed).toBe(1);
+    expect(releaseReadiness(moved, projectId).blockers.join()).toMatch(/1 not executed yet/);
+
+    // New runs are recorded in UAT, even if another environment is asked for.
+    const uatRun = ok(saveExecution(moved, execInput(caseId, { environmentId: 'env-dev', executedOn: TODAY }), TODAY));
+    expect(uatRun.data.executions.find((e) => e.id === uatRun.id)!.environmentId).toBe('env-uat');
+
+    const prod = ok(moveToNextEnvironment(uatRun.data, projectId)).data;
+    const final = envPosition(project(prod, projectId));
+    expect(final).toMatchObject({ final: true, next: undefined });
+    expect(final.current.name).toBe('Production');
+    const again = moveToNextEnvironment(pass(prod, caseId), projectId);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.errors.stage).toMatch(/final environment/);
+  });
+
+  it('ignores deprecated cases but is blocked by any open defect until it is retested and closed', () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const withOld = ok(saveTestCase(data, caseInput(projectId, { caseId: 'TC-OLD', status: 'Deprecated' }))).data;
+    const failed = ok(saveExecution(withOld, execInput(caseId, { status: 'Failed', actualResult: 'Error', executedOn: TODAY }), TODAY));
+    const bug = ok(saveDefect(failed.data, defectInput(projectId, { testCaseId: caseId, executionId: failed.id, status: 'Ready for Retest' })));
+    expect(bug.data.defects[0].environmentId).toBe('env-dev');
+
+    const retested = pass(bug.data, caseId);
+    const r = releaseReadiness(retested, projectId);
+    expect(r).toMatchObject({ ready: false, inScope: 1, passed: 1 });
+    expect(r.blockers).toEqual(['1 open defect to retest and close: BUG-001 (Ready for Retest)']);
+
+    const closed = ok(closeRetestedDefects(retested, caseId)).data;
+    expect(closed.defects[0].status).toBe('Closed');
+    expect(releaseReadiness(closed, projectId).ready).toBe(true);
+    expect(closeRetestedDefects(closed, caseId).ok).toBe(false);
+  });
+
+  it('rejects a defect assigned to an environment of another project', () => {
+    const { data, projectId } = projectWithCase();
+    const r = saveDefect(data, defectInput(projectId, { environmentId: 'env-nowhere' }));
+    expect(r.ok).toBe(false);
+  });
+});

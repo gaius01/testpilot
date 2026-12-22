@@ -9,6 +9,9 @@ import { Defects } from './pages/Defects';
 import { Reports } from './pages/Reports';
 import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
+import { DEFAULT_ENVIRONMENTS } from '../domain/types';
+import { envName, envPosition } from '../domain/environments';
+import { StageSteps } from './Pipeline';
 
 export const PAGES = [
   { key: 'overview', label: 'Overview', icon: '▦' },
@@ -73,9 +76,10 @@ export function App() {
           <span>Project</span>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Current project">
             {data.projects.length === 0 && <option value="">No projects</option>}
-            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {envName(p, p.currentEnvId)}</option>)}
           </select>
         </label>
+        {project && <StageSteps project={project} compact />}
         <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
         <nav aria-label="Main">
           {PAGES.map((p) => (
@@ -124,11 +128,13 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
   const [name, setName] = useState(existing?.name ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [modules, setModules] = useState(existing?.modules.join(', ') ?? '');
+  const [envs, setEnvs] = useState((existing?.environments ?? DEFAULT_ENVIRONMENTS).map((e) => e.name).join(', '));
+  const lockedEnvs = existing ? existing.environments.slice(0, envPosition(existing).index + 1).map((e) => e.name) : [];
   const [errors, setErrors] = useState<ValidationErrors>({});
 
   const submit = () => {
     const r = apply(
-      (d) => saveProject(d, { ...existing, name, description, modules: modules.split(',') }),
+      (d) => saveProject(d, { ...existing, name, description, modules: modules.split(',') }, envs.split(',')),
       existing ? 'Project updated' : 'Project created',
     );
     if (r.errors) return setErrors(r.errors);
@@ -146,6 +152,15 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
         <TextInput label="Project name" value={name} onChange={setName} error={errors.name} required wide />
         <TextArea label="Description" value={description} onChange={setDescription} placeholder="Scope, release, environments, test approach…" />
         <TextInput label="Modules / features" value={modules} onChange={setModules} placeholder="e.g. Login, Checkout, Payments API" wide />
+        <TextInput
+          label="Environments, in order"
+          value={envs}
+          onChange={setEnvs}
+          error={errors.environments}
+          placeholder="e.g. Dev, UAT, Production"
+          hint={lockedEnvs.length ? `The project moves through these in order. ${lockedEnvs.join(', ')} already ${lockedEnvs.length > 1 ? 'have' : 'has'} results, so ${lockedEnvs.length > 1 ? 'they' : 'it'} can be renamed but not removed.` : 'The project moves through these in order; the last one is production.'}
+          wide
+        />
         {!existing && onImport && (
           <p className="hint wide">
             Already have test cases? <button type="button" className="link" onClick={onImport}>Create the project from a file or AI output</button> (CSV, Excel or JSON).

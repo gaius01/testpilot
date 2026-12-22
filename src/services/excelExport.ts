@@ -81,6 +81,7 @@ function addSummarySheet(wb: ExcelJS.Workbook, r: ReportModel) {
   ws.columns = [{ width: 34 }, { width: 16 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 12 }];
   ws.addRow(['Test Execution Summary']).font = { bold: true, size: 14 };
   ws.addRow(['Project', r.project.name]);
+  ws.addRow(['Environment', r.environment.name]);
   ws.addRow(['Generated', r.generatedAt.slice(0, 16).replace('T', ' ') + ' UTC']);
   ws.addRow([]);
   const metrics: [string, number | string][] = [
@@ -144,8 +145,8 @@ export function buildTestCasesWorkbook(data: AppData, projectId: string, now?: D
 }
 
 /** Workbook with summary, latest result per case, full run history and defects. */
-export function buildExecutionWorkbook(data: AppData, projectId: string, now?: Date): ExcelJS.Workbook {
-  const r = buildReport(data, projectId, now);
+export function buildExecutionWorkbook(data: AppData, projectId: string, now?: Date, envId?: string): ExcelJS.Workbook {
+  const r = buildReport(data, projectId, now, envId);
   const wb = newWorkbook();
   addSummarySheet(wb, r);
   addResultsSheet(wb, r);

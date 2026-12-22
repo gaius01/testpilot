@@ -49,8 +49,8 @@ function resultTable(rows: CaseResultRow[], status: RunStatus): string {
     .join('')}</tbody></table>`;
 }
 
-export function generateHtmlReport(data: AppData, projectId: string, now: Date = new Date()): string {
-  const r = buildReport(data, projectId, now);
+export function generateHtmlReport(data: AppData, projectId: string, now: Date = new Date(), envId?: string): string {
+  const r = buildReport(data, projectId, now, envId);
   const s = r.summary;
   const counts: Record<RunStatus, number> = { Passed: s.passed, Failed: s.failed, Blocked: s.blocked, 'Not Executed': s.notExecuted };
   const caseIdOf = (id?: string) => (id ? data.testCases.find((t) => t.id === id)?.caseId ?? '' : '');
@@ -95,7 +95,7 @@ export function generateHtmlReport(data: AppData, projectId: string, now: Date =
 <title>Test Execution Report – ${e(r.project.name)}</title><style>${CSS}</style></head>
 <body><main>
 <h1>Test Execution Report</h1>
-<p class="meta"><b>${e(r.project.name)}</b> · Generated ${e(r.generatedAt.slice(0, 16).replace('T', ' '))} UTC</p>
+<p class="meta"><b>${e(r.project.name)}</b> · Environment: <b>${e(r.environment.name)}</b> · Generated ${e(r.generatedAt.slice(0, 16).replace('T', ' '))} UTC</p>
 ${r.project.description ? `<p class="desc">${multiline(r.project.description)}</p>` : ''}
 <h2>Summary</h2>
 <div class="cards">${cards}</div>

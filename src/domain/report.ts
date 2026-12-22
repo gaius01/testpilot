@@ -1,7 +1,7 @@
 // One report model shared by the Reports page, the Excel exports and the HTML report,
 // so every output is computed from exactly the same numbers.
 import { breakdownBy, compareExecutionsDesc, latestExecutions, summarise, type ExecutionSummary, type GroupRow } from './metrics';
-import { NOT_EXECUTED, type AppData, type Defect, type Execution, type Project, type RunStatus, type TestCase } from './types';
+import { NOT_EXECUTED, type AppData, type Defect, type Environment, type Execution, type Project, type RunStatus, type TestCase } from './types';
 
 export interface CaseResultRow {
   testCase: TestCase;
@@ -18,6 +18,8 @@ export interface HistoryRow {
 
 export interface ReportModel {
   project: Project;
+  /** The environment the results come from. */
+  environment: Environment;
   generatedAt: string;
   summary: ExecutionSummary;
   /** In-scope (non-Deprecated) cases with their latest result, in Test Case ID order. */
@@ -32,18 +34,25 @@ export interface ReportModel {
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
-export function projectSlice(data: AppData, projectId: string) {
+/**
+ * A project's cases plus the runs and defects of one environment: by default the one
+ * the project is being tested in now. Pass 'all' for every environment.
+ */
+export function projectSlice(data: AppData, projectId: string, envId?: string | 'all') {
+  const env = envId ?? data.projects.find((p) => p.id === projectId)?.currentEnvId;
+  const inEnv = (x: { environmentId: string }) => env === 'all' || x.environmentId === env;
   return {
     cases: data.testCases.filter((t) => t.projectId === projectId),
-    executions: data.executions.filter((e) => e.projectId === projectId),
-    defects: data.defects.filter((d) => d.projectId === projectId),
+    executions: data.executions.filter((e) => e.projectId === projectId && inEnv(e)),
+    defects: data.defects.filter((d) => d.projectId === projectId && inEnv(d)),
   };
 }
 
-export function buildReport(data: AppData, projectId: string, now: Date = new Date()): ReportModel {
+export function buildReport(data: AppData, projectId: string, now: Date = new Date(), envId?: string): ReportModel {
   const project = data.projects.find((p) => p.id === projectId);
   if (!project) throw new Error('Project not found');
-  const { cases, executions, defects } = projectSlice(data, projectId);
+  const environment = project.environments.find((e) => e.id === (envId ?? project.currentEnvId)) ?? project.environments[0];
+  const { cases, executions, defects } = projectSlice(data, projectId, environment.id);
   const latest = latestExecutions(executions);
   const runCounts = new Map<string, number>();
   for (const e of executions) runCounts.set(e.testCaseId, (runCounts.get(e.testCaseId) ?? 0) + 1);
@@ -62,6 +71,7 @@ export function buildReport(data: AppData, projectId: string, now: Date = new Da
 
   return {
     project,
+    environment,
     generatedAt: now.toISOString(),
     summary: summarise(cases, executions, defects),
     results,
@@ -77,6 +87,7 @@ export function textSummary(r: ReportModel): string {
   const s = r.summary;
   const lines = [
     `Test Execution Summary – ${r.project.name}`,
+    `Environment: ${r.environment.name}`,
     `Generated: ${r.generatedAt.slice(0, 16).replace('T', ' ')} UTC`,
     '',
     `Test cases in scope: ${s.total}${s.deprecated ? ` (${s.deprecated} deprecated excluded)` : ''}`,

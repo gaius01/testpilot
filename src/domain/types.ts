@@ -59,12 +59,41 @@ export interface Attachment {
   path?: string;
 }
 
+/** A test environment (stage) a project moves through, e.g. Dev → UAT → Production. */
+export interface Environment {
+  id: string;
+  name: string;
+}
+
+/** One move of the whole project to the next environment. */
+export interface StageMove {
+  from: string;
+  to: string;
+  /** ISO timestamp of the move. */
+  at: string;
+  by: string;
+  /** e.g. "Developer confirmed the UAT deploy on Slack". */
+  note: string;
+}
+
+export const DEFAULT_ENVIRONMENTS: readonly Environment[] = [
+  { id: 'env-dev', name: 'Dev' },
+  { id: 'env-uat', name: 'UAT' },
+  { id: 'env-prod', name: 'Production' },
+];
+
 export interface Project {
   id: string;
   name: string;
   description: string;
   /** Modules/features the project's test cases are organised under. */
   modules: string[];
+  /** Ordered stages; the last one is the final (production) stage. */
+  environments: Environment[];
+  /** The environment testing is currently happening in. */
+  currentEnvId: string;
+  /** Moves between environments, oldest first. */
+  stageHistory: StageMove[];
   createdAt: string;
 }
 
@@ -97,6 +126,8 @@ export interface Execution {
   tester: string;
   /** ISO date (yyyy-mm-dd) the test was executed. */
   executedOn: string;
+  /** Environment (stage) the run was made in. */
+  environmentId: string;
   /** Timestamp the record was created; orders runs made on the same day. */
   recordedAt: string;
   updatedAt: string;
@@ -116,7 +147,10 @@ export interface Defect {
   actualResult: string;
   severity: Severity;
   priority: Priority;
+  /** Free-text build / device details, e.g. "build 2.4.1, Chrome 131". */
   environment: string;
+  /** Environment (stage) the defect was found in. */
+  environmentId: string;
   status: DefectStatus;
   evidence?: Attachment;
   /** Internal id of the linked test case, if any. */

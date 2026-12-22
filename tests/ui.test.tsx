@@ -6,6 +6,7 @@ import { StoreProvider } from '../src/ui/store';
 import { sampleData } from '../src/data/sample';
 import { emptyData, type AppData } from '../src/domain/types';
 import { STORAGE_KEY } from '../src/store/persistence';
+import { projectWithCase } from './fixtures';
 
 function renderApp(data: AppData = sampleData(), page = 'overview') {
   window.history.replaceState(null, '', `#/${page}`);
@@ -234,5 +235,36 @@ describe('Importing test cases and bug reports', () => {
     expect(screen.getByRole('button', { name: 'Save as PDF' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Edit details' }));
     expect(screen.getByRole('dialog', { name: 'Edit BUG-001' })).toBeInTheDocument();
+  });
+});
+
+describe('Release pipeline', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('blocks the move until everything passes, then moves the project to UAT', async () => {
+    const { data, projectId } = projectWithCase();
+    const user = renderApp(data);
+    const move = screen.getByRole('button', { name: 'Move to UAT →' });
+    expect(move).toBeDisabled();
+    expect(within(screen.getByRole('list', { name: 'Blockers' })).getByText(/1 not executed yet: TC-001/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: /Test Execution/ }));
+    expect(screen.getByText('Dev', { selector: '.env-tag' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /TC-001/ }));
+    await user.click(screen.getByLabelText('Passed'));
+    await user.click(screen.getByRole('button', { name: 'Save result' }));
+
+    await user.click(screen.getByRole('link', { name: /Overview/ }));
+    expect(screen.getByText('✓ Ready to move to UAT.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Move to UAT →' }));
+    const dialog = screen.getByRole('dialog', { name: 'Move to UAT' });
+    await user.type(within(dialog).getByLabelText('Note'), 'Developer deployed build 1.0.1');
+    await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
+
+    const p = stored().projects.find((x) => x.id === projectId)!;
+    expect(p.currentEnvId).toBe('env-uat');
+    expect(p.stageHistory[0].note).toBe('Developer deployed build 1.0.1');
+    expect(screen.getByRole('button', { name: 'Move to Production →' })).toBeDisabled();
+    expect(screen.getByText(/1 not executed yet/)).toBeInTheDocument();
   });
 });

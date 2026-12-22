@@ -246,3 +246,34 @@ input, select, textarea { font: inherit; color: inherit; }
 .issue-warn { color: #92400e; }
 .columns-table td:first-child { white-space: nowrap; font-weight: 600; }
 .modal-xl .modal-body { padding: 0; flex: 1; display: flex; overflow: hidden; }
+
+/* environments / release pipeline */
+.callout.pass { background: #ecfdf5; border: 1px solid #a7f3d0; }
+.env-tag { display: inline-block; padding: 0 8px; border-radius: 10px; background: #eef2ff; color: #3730a3; font-weight: 600; }
+.pipeline { margin-bottom: 16px; }
+.pipeline-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.pipeline-head h2 { margin: 0 0 2px; font-size: 16px; }
+.pipeline-head p { margin: 0; }
+.stages { list-style: none; display: flex; margin: 16px 0 12px; padding: 0; counter-reset: none; }
+.stages li { flex: 1; display: flex; align-items: center; gap: 8px; position: relative; color: var(--muted); font-weight: 500; min-width: 0; }
+.stages li:not(:last-child)::after { content: ""; flex: 1; height: 2px; background: var(--border); margin: 0 10px; min-width: 12px; }
+.stages li.done:not(:last-child)::after { background: var(--pass); }
+.stage-dot { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); background: #fff; font-size: 12px; font-weight: 700; }
+.stages li.done .stage-dot { background: var(--pass); border-color: var(--pass); color: #fff; }
+.stages li.done { color: var(--text); }
+.stages li.current { color: var(--text); font-weight: 700; }
+.stages li.current .stage-dot { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 0 0 4px rgba(37, 99, 235, .15); }
+.stage-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stages.compact { margin: 6px 0 10px; }
+.stages.compact li { font-size: 11px; gap: 4px; color: rgba(255,255,255,.6); }
+.stages.compact li.current, .stages.compact li.done { color: #fff; }
+.stages.compact .stage-dot { width: 16px; height: 16px; font-size: 9px; border-width: 1px; background: transparent; }
+.stages.compact li:not(:last-child)::after { margin: 0 4px; min-width: 4px; background: rgba(255,255,255,.25); }
+.readiness-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.readiness-bar span { display: block; height: 100%; background: var(--pass); }
+.readiness p { margin: 8px 0; }
+.blockers { margin: 0 0 10px; padding-left: 18px; color: #92400e; font-size: 13px; }
+.ready-note, .pipeline-live { color: #047857; font-weight: 600; margin: 8px 0 0; }
+.stage-history { margin-top: 10px; font-size: 13px; }
+.stage-history ul { margin: 8px 0 0; padding-left: 18px; }
+.stage-history li { margin-bottom: 6px; }

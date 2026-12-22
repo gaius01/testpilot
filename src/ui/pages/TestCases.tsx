@@ -10,11 +10,12 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
+import { envName } from '../../domain/environments';
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
 export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId } = useStore();
+  const { data, projectId, project } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [showDeprecated, setShowDeprecated] = useState(false);
   const [editing, setEditing] = useState<Partial<TestCase> | null>(null);
@@ -70,7 +71,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
         <div className="table-wrap">
           <table className="table clickable">
             <thead>
-              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result</th></tr>
+              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result{project ? ` (${envName(project, project.currentEnvId)})` : ''}</th></tr>
             </thead>
             <tbody>
               {rows.map((c) => (
@@ -111,7 +112,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
 }
 
 function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCase; onClose: () => void; onEdit: () => void; onDuplicate: () => void; navigate: (t: NavTarget) => void }) {
-  const { data, update } = useStore();
+  const { data, update, project } = useStore();
   const history = executionHistory(tc.id, data.executions);
   const defects = data.defects.filter((d) => d.testCaseId === tc.id);
   return (
@@ -147,8 +148,8 @@ function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCa
       <h3>Execution history ({history.length})</h3>
       {history.length === 0 ? <p className="muted">Not executed yet.</p> : (
         <table className="table compact">
-          <thead><tr><th>Date</th><th>Status</th><th>Actual result</th><th>Tester</th></tr></thead>
-          <tbody>{history.map((e) => <tr key={e.id}><td>{e.executedOn}</td><td><Badge value={e.status} /></td><td className="wrap">{e.actualResult}</td><td>{e.tester}</td></tr>)}</tbody>
+          <thead><tr><th>Date</th><th>Environment</th><th>Status</th><th>Actual result</th><th>Tester</th></tr></thead>
+          <tbody>{history.map((e) => <tr key={e.id}><td>{e.executedOn}</td><td>{envName(project, e.environmentId)}</td><td><Badge value={e.status} /></td><td className="wrap">{e.actualResult}</td><td>{e.tester}</td></tr>)}</tbody>
         </table>
       )}
       <h3>Linked defects ({defects.length})</h3>

@@ -9,7 +9,8 @@ import {
   validateTestCase,
   type ValidationErrors,
 } from '../domain/validation';
-import type { AppData, Defect, Execution, Project, TestCase } from '../domain/types';
+import { applyEnvironmentNames, envPosition, releaseReadiness } from '../domain/environments';
+import { DEFAULT_ENVIRONMENTS, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
 
 export type OpResult =
   | { ok: true; data: AppData; id: string }
@@ -41,16 +42,26 @@ const withModule = (data: AppData, projectId: string, module: string): Project[]
 
 // ---------------------------------------------------------------- projects
 
-export function saveProject(data: AppData, input: Partial<Project>): OpResult {
-  const clean = trimStrings({ ...input, modules: input.modules ?? [] });
+/**
+ * Creates or updates a project. environmentNames, when given, is the ordered list of
+ * environments (default Dev, UAT, Production for a new project).
+ */
+export function saveProject(data: AppData, input: Partial<Project>, environmentNames?: string[]): OpResult {
+  // Stage and history only change through moveToNextEnvironment.
+  const { environments: _e, currentEnvId: _c, stageHistory: _h, ...rest } = input;
+  const clean = trimStrings({ ...rest, modules: input.modules ?? [] });
   clean.modules = [...new Set(clean.modules.map((m) => m.trim()).filter(Boolean))];
   const errors = validateProject(clean, data.projects);
-  if (!isValid(errors)) return fail(errors);
+  const existing = clean.id ? data.projects.find((p) => p.id === clean.id) : undefined;
+  if (clean.id && !existing) return fail({ id: 'Project not found' });
+  const envs = environmentNames
+    ? applyEnvironmentNames(environmentNames, existing)
+    : { environments: existing?.environments ?? DEFAULT_ENVIRONMENTS.map((e) => ({ ...e })) };
+  if ('error' in envs) errors.environments = envs.error;
+  if (!isValid(errors) || 'error' in envs) return fail(errors);
 
-  if (clean.id) {
-    const existing = data.projects.find((p) => p.id === clean.id);
-    if (!existing) return fail({ id: 'Project not found' });
-    const updated: Project = { ...existing, ...clean } as Project;
+  if (existing) {
+    const updated: Project = { ...existing, ...clean, environments: envs.environments } as Project;
     return {
       ok: true,
       id: updated.id,
@@ -62,6 +73,9 @@ export function saveProject(data: AppData, input: Partial<Project>): OpResult {
     name: clean.name!,
     description: clean.description ?? '',
     modules: clean.modules,
+    environments: envs.environments,
+    currentEnvId: envs.environments[0].id,
+    stageHistory: [],
     createdAt: nowIso(),
   };
   return { ok: true, id: project.id, data: { ...data, projects: [...data.projects, project] } };
@@ -86,6 +100,33 @@ export function addModule(data: AppData, projectId: string, module: string): OpR
     return fail({ module: `Module "${name}" already exists` });
   }
   return { ok: true, id: projectId, data: { ...data, projects: withModule(data, projectId, name) } };
+}
+
+/**
+ * Moves the whole project to its next environment (e.g. Dev → UAT). Allowed only when
+ * every in-scope case passed in the current environment and no defect is open; the
+ * new environment starts with no results, so every case is tested there again.
+ */
+export function moveToNextEnvironment(
+  data: AppData,
+  projectId: string,
+  details: { by?: string; note?: string } = {},
+  now: Date = new Date(),
+): OpResult {
+  const project = data.projects.find((p) => p.id === projectId);
+  if (!project) return fail({ projectId: 'Project not found' });
+  const { current, next } = envPosition(project);
+  const readiness = releaseReadiness(data, projectId);
+  if (!next || !readiness.ready) return fail({ stage: readiness.blockers.join('\n') });
+  const updated: Project = {
+    ...project,
+    currentEnvId: next.id,
+    stageHistory: [
+      ...project.stageHistory,
+      { from: current.id, to: next.id, at: now.toISOString(), by: details.by?.trim() ?? '', note: details.note?.trim() ?? '' },
+    ],
+  };
+  return { ok: true, id: projectId, data: { ...data, projects: data.projects.map((p) => (p.id === projectId ? updated : p)) } };
 }
 
 // -------------------------------------------------------------- test cases
@@ -195,7 +236,8 @@ export function saveExecution(
     if (existing.testCaseId !== clean.testCaseId) {
       return fail({ testCaseId: 'An execution cannot be moved to another test case' });
     }
-    const updated: Execution = { ...existing, ...clean, updatedAt: ts } as Execution;
+    // A run stays in the environment it was recorded in.
+    const updated: Execution = { ...existing, ...clean, environmentId: existing.environmentId, updatedAt: ts } as Execution;
     if (!clean.evidence) delete updated.evidence;
     return {
       ok: true,
@@ -212,6 +254,8 @@ export function saveExecution(
     notes: clean.notes ?? '',
     tester: clean.tester ?? '',
     projectId: tc!.projectId,
+    // New runs are always recorded in the project's current environment.
+    environmentId: data.projects.find((p) => p.id === tc!.projectId)!.currentEnvId,
     id: uid(),
     recordedAt: ts,
     updatedAt: ts,
@@ -254,6 +298,13 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
       errors.executionId = 'Defects can only be raised from a Failed execution';
     }
   }
+  const project = data.projects.find((p) => p.id === clean.projectId)!;
+  if (!clean.environmentId) {
+    // Found where the failed run was made, otherwise where testing is now.
+    clean.environmentId = data.executions.find((e) => e.id === clean.executionId)?.environmentId ?? project.currentEnvId;
+  } else if (!project.environments.some((e) => e.id === clean.environmentId)) {
+    errors.environmentId = 'Select one of the project\'s environments';
+  }
   if (!isValid(errors)) return fail(errors);
 
   const ts = nowIso();
@@ -279,6 +330,24 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
   return { ok: true, id: created.id, data: { ...data, defects: [...data.defects, created] } };
 }
 
+/** Defect statuses waiting on a retest. */
+export const AWAITING_RETEST = ['Fixed', 'Ready for Retest'] as const;
+
+export const defectsAwaitingRetest = (data: AppData, testCaseId: string) =>
+  data.defects.filter((d) => d.testCaseId === testCaseId && (AWAITING_RETEST as readonly string[]).includes(d.status));
+
+/** Retest passed: close the case's defects that were waiting on a retest. */
+export function closeRetestedDefects(data: AppData, testCaseId: string): OpResult {
+  const ids = new Set(defectsAwaitingRetest(data, testCaseId).map((d) => d.id));
+  if (!ids.size) return fail({ status: 'No defects are waiting on a retest' });
+  const ts = nowIso();
+  return {
+    ok: true,
+    id: testCaseId,
+    data: { ...data, defects: data.defects.map((d) => (ids.has(d.id) ? { ...d, status: 'Closed', updatedAt: ts } : d)) },
+  };
+}
+
 export function deleteDefect(data: AppData, defectId: string): AppData {
   return { ...data, defects: data.defects.filter((d) => d.id !== defectId) };
 }
@@ -292,6 +361,7 @@ export function defectDraftFromExecution(
     projectId: tc.projectId,
     testCaseId: tc.id,
     executionId: execution?.status === 'Failed' ? execution.id : undefined,
+    environmentId: execution?.environmentId,
     title: `${tc.feature}: ${tc.scenario}`.slice(0, 120),
     module: tc.module,
     preconditions: tc.preconditions,

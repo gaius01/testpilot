@@ -24,6 +24,13 @@ const project: Project = {
     'Scope: authentication, product search, basket, checkout, payments API and user profile. ' +
     'Test environment: STAGING (https://staging.shopease.example), Chrome 131 / Firefox 133, API v2.',
   modules: ['Authentication', 'Product Search', 'Shopping Cart', 'Checkout', 'Payments API', 'User Profile'],
+  environments: [
+    { id: 'env-dev', name: 'Dev' },
+    { id: 'env-uat', name: 'UAT' },
+    { id: 'env-prod', name: 'Production' },
+  ],
+  currentEnvId: 'env-dev',
+  stageHistory: [],
   createdAt: CREATED,
 };
 
@@ -188,6 +195,7 @@ const executions: Execution[] = execRows.map((r, i) => ({
   tester: r[3],
   actualResult: r[4],
   notes: r[5] ?? '',
+  environmentId: 'env-dev',
   recordedAt: `${r[2]}T${String(9 + (i % 8)).padStart(2, '0')}:00:00.000Z`,
   updatedAt: `${r[2]}T${String(9 + (i % 8)).padStart(2, '0')}:00:00.000Z`,
 }));
@@ -210,6 +218,7 @@ function defect(
   return {
     id: `df-${n}`,
     projectId: P,
+    environmentId: 'env-dev',
     bugId: `BUG-${String(n).padStart(3, '0')}`,
     module: tc.module,
     preconditions: tc.preconditions,
@@ -276,6 +285,7 @@ const defects: Defect[] = [
     severity: 'Trivial',
     priority: 'Low',
     environment: env,
+    environmentId: 'env-dev',
     status: 'Open',
     createdAt: '2026-12-12T15:00:00.000Z',
     updatedAt: '2026-12-12T15:00:00.000Z',

@@ -1,0 +1,135 @@
+import { useMemo, useState } from 'react';
+import { arrivedAt, envName, envPosition, releaseReadiness } from '../domain/environments';
+import type { Project } from '../domain/types';
+import { moveToNextEnvironment } from '../store/operations';
+import { Modal, TextArea, TextInput } from './components';
+import { useStore } from './store';
+
+const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Dev → UAT → Production steps, with the current one highlighted. */
+export function StageSteps({ project, compact }: { project: Project; compact?: boolean }) {
+  const { index } = envPosition(project);
+  return (
+    <ol className={`stages${compact ? ' compact' : ''}`} aria-label="Environments">
+      {project.environments.map((e, i) => (
+        <li key={e.id} className={i < index ? 'done' : i === index ? 'current' : 'todo'} aria-current={i === index ? 'step' : undefined}>
+          <span className="stage-dot" aria-hidden="true">{i < index ? '✓' : i + 1}</span>
+          <span className="stage-name">{e.name}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Release pipeline panel: where the project is, what still blocks the move to the
+ * next environment, the move itself, and the history of moves.
+ */
+export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects') => void }) {
+  const { data, project, projectId } = useStore();
+  const [moving, setMoving] = useState(false);
+  const readiness = useMemo(() => releaseReadiness(data, projectId), [data, projectId]);
+  if (!project) return null;
+  const { current, next, final } = envPosition(project);
+  const pct = readiness.inScope ? Math.round((readiness.passed / readiness.inScope) * 100) : 0;
+
+  return (
+    <section className="panel pipeline" aria-label="Release pipeline">
+      <div className="pipeline-head">
+        <div>
+          <h2>Release pipeline</h2>
+          <p className="muted small">
+            {final
+              ? <>In <b>{current.name}</b> since {fmt(arrivedAt(project))}. This is the final environment.</>
+              : <>Testing in <b>{current.name}</b> since {fmt(arrivedAt(project))}. When everything passes and the developer has deployed, move the project to <b>{next!.name}</b>.</>}
+          </p>
+        </div>
+        {!final && (
+          <button className="btn primary" disabled={!readiness.ready} onClick={() => setMoving(true)} title={readiness.ready ? undefined : 'Resolve the items below first'}>
+            Move to {next!.name} →
+          </button>
+        )}
+      </div>
+      <StageSteps project={project} />
+
+      {final ? (
+        <p className="pipeline-live">✓ {project.name} is in {current.name}.</p>
+      ) : (
+        <div className="readiness">
+          <div className="readiness-bar" aria-label={`${readiness.passed} of ${readiness.inScope} passed in ${current.name}`}>
+            <span style={{ width: `${pct}%` }} />
+          </div>
+          <p className="small">
+            <b>{readiness.passed} of {readiness.inScope}</b> test cases passed in {current.name}
+            {readiness.openDefects.length > 0 && <> · <b>{readiness.openDefects.length}</b> open defect{readiness.openDefects.length > 1 ? 's' : ''}</>}
+          </p>
+          {readiness.ready ? (
+            <p className="ready-note">✓ Ready to move to {next!.name}.</p>
+          ) : (
+            <ul className="blockers" aria-label="Blockers">
+              {readiness.blockers.map((b) => <li key={b}>{b}</li>)}
+            </ul>
+          )}
+          {!readiness.ready && (
+            <div className="actions">
+              {(readiness.notExecuted.length > 0 || readiness.failed.length > 0 || readiness.blocked.length > 0) && <button className="btn small" onClick={() => navigate('execution')}>Go to test execution</button>}
+              {readiness.openDefects.length > 0 && <button className="btn small" onClick={() => navigate('defects')}>Review open defects</button>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {project.stageHistory.length > 0 && (
+        <details className="stage-history">
+          <summary>History ({project.stageHistory.length} move{project.stageHistory.length > 1 ? 's' : ''})</summary>
+          <ul>
+            {[...project.stageHistory].reverse().map((m) => (
+              <li key={m.at}>
+                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · by {m.by}</>}
+                {m.note && <div className="muted small">{m.note}</div>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {moving && next && <MoveDialog project={project} to={next.name} onClose={() => setMoving(false)} />}
+    </section>
+  );
+}
+
+function MoveDialog({ project, to, onClose }: { project: Project; to: string; onClose: () => void }) {
+  const { apply, account } = useStore();
+  const [by, setBy] = useState(account?.kind === 'cloud' ? account.email : '');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string>();
+  const from = envPosition(project).current.name;
+  const isLast = project.environments[project.environments.length - 1].name === to;
+
+  const submit = () => {
+    const r = apply((d) => moveToNextEnvironment(d, project.id, { by, note }), `${project.name} moved to ${to}`);
+    if (r.errors) return setError(Object.values(r.errors).join('\n'));
+    onClose();
+  };
+
+  return (
+    <Modal
+      title={`Move to ${to}`}
+      onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={submit}>Move to {to}</button></>}
+    >
+      <p>
+        Every test case passed in {from} and there are no open defects. {isLast
+          ? <>Moving to <b>{to}</b> marks the project as live.</>
+          : <>In <b>{to}</b> the same test cases start again as <i>Not executed</i>, so you test the release again there. {from} results are kept.</>}
+      </p>
+      <p className="hint">Confirm with the developer that the build is deployed to {to} before you move.</p>
+      {error && <div className="form-error" role="alert" style={{ whiteSpace: 'pre-line' }}>{error}</div>}
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <TextInput label="Moved by" value={by} onChange={setBy} wide />
+        <TextArea label="Note" value={note} onChange={setNote} rows={2} placeholder={`e.g. Developer confirmed ${to} deploy of build 2.4.1`} />
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}

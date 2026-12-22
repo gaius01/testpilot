@@ -21,11 +21,11 @@ export function Field({
   );
 }
 
-export function TextInput({ label, value, onChange, error, required, placeholder, wide }: {
-  label: string; value: string; onChange: (v: string) => void; error?: string; required?: boolean; placeholder?: string; wide?: boolean;
+export function TextInput({ label, value, onChange, error, required, placeholder, wide, hint }: {
+  label: string; value: string; onChange: (v: string) => void; error?: string; required?: boolean; placeholder?: string; wide?: boolean; hint?: string;
 }) {
   return (
-    <Field label={label} error={error} required={required} wide={wide}>
+    <Field label={label} error={error} required={required} wide={wide} hint={hint}>
       {(id) => <input id={id} value={value} placeholder={placeholder} aria-invalid={!!error} onChange={(e) => onChange(e.target.value)} />}
     </Field>
   );
