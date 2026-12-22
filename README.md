@@ -6,7 +6,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 **Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-113%20passing-brightgreen)
 
 ---
 
@@ -16,8 +16,9 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 |---|---|
 | **Projects** | Create, edit and delete test projects with descriptions. Organise test cases by module/feature. See case counts per project and per module. |
 | **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
+| **Import & AI** | Create test cases from a CSV, Excel or JSON file, or paste the reply from an AI tool (ChatGPT, Claude, Gemini…). A built-in prompt and CSV template tell the AI exactly what to produce. A preview shows every row, flags problems, lets you remove rows, and imports into the current project or a brand-new one. Imported cases are ordinary test cases you can edit. |
 | **Execution** | Execute a test case beside its read-only definition. Record Actual Result, status (**Passed / Failed / Blocked**), tester notes, execution date, tester and an evidence attachment. Edit or delete individual runs. Every run is kept as history. |
-| **Defects** | After a failure, raise a defect pre-filled from the test case and the failed run. Fields: Bug ID, title, description, module, preconditions, steps to reproduce, expected/actual result, severity, priority, environment, evidence, status. Link defects to test cases. Filter by module, severity, priority and status. |
+| **Defects** | After a failure, raise a defect pre-filled from the test case and the failed run. Fields: Bug ID, title, description, module, preconditions, steps to reproduce, expected/actual result, severity, priority, environment, evidence, status. Link defects to test cases. Filter by module, severity, priority and status. Open a styled **bug report** for one defect or every filtered defect, save it as PDF (one report per page) or download it as HTML to share. |
 | **Dashboard** | Total, Passed, Failed, Blocked and Not Executed counts, execution progress, pass rate, defects raised and severity breakdown, plus a per-module table. Filter by module, priority, test type and execution status. |
 | **Reports** | Export test cases to Excel. Export execution results to Excel (Summary, Execution Results, Execution History and Defects sheets). Preview or download a readable HTML report, view execution history and copy a plain-text summary. |
 | **Accounts and data** | Email sign-up with confirmation, sign-in and password reset. Each account has a private workspace saved to the database as you work, and evidence files go to private file storage (up to 10 MB). Download a JSON backup, restore from a backup, or load the sample data. |
@@ -72,6 +73,25 @@ Pre-generated outputs are in [`samples/`](samples/):
 | `ShopEase_execution-summary.txt` | Plain-text summary for status emails |
 | `testpilot-sample-backup.json` | Full data set; can be restored via **Reports → Restore from backup** |
 
+## Importing test cases (and generating them with AI)
+
+**Test Cases → Import from file / AI**, or *Import test cases* when creating a project.
+
+1. Click **Copy AI prompt**, paste it into your AI tool and add your requirements, user story or PRD at the end.
+2. Paste the AI's reply into the import box (code fences and surrounding text are ignored), or upload a `.csv`, `.xlsx` or `.json` file. A TestPilot test case export can be imported back as is.
+3. Check the preview, choose the current project or a new one, and import.
+
+| Column | Required | Notes |
+|---|---|---|
+| Test Case ID | no | Generated (e.g. `TC-LOGIN-003`) when blank. Must be unique in the project. |
+| Module, Feature, Test Scenario, Test Steps, Expected Result | yes | A missing Feature falls back to the Module. |
+| Preconditions, Test Data | no | |
+| Priority | no | Critical, High, Medium, Low (also P1–P4). Default Medium. |
+| Test Type | no | Functional, Regression, Smoke, Integration, Negative, API, UI. Default Functional. |
+| Status | no | Draft, Ready, Deprecated. Default Ready. |
+
+Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), steps given as a JSON list are numbered, and unknown values fall back to the default with a note in the preview. The import is all-or-nothing: rows with problems are skipped before anything is saved. The rules live in [`src/domain/importCases.ts`](src/domain/importCases.ts).
+
 ## How results are calculated
 
 These rules are applied in one place ([`src/domain/metrics.ts`](src/domain/metrics.ts)) and reused by the dashboard, the Excel exports and the HTML report, so every output shows the same numbers.
@@ -111,6 +131,7 @@ src/
     metrics.ts         Latest-run resolution, summary metrics, per-module breakdown
     filters.ts         Dashboard/list filters and defect scoping
     report.ts          Report model shared by every export
+    importCases.ts     Import parsing, column matching, preview validation, AI prompt and template
     ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
   store/
     operations.ts      Validated state transitions (save/delete project, case, run, defect)
@@ -119,6 +140,8 @@ src/
   services/
     excelExport.ts     ExcelJS workbooks (loaded on demand)
     htmlReport.ts      Self-contained HTML report
+    bugReport.ts       Styled bug report document (print to PDF / download)
+    importFile.ts      Reads CSV, JSON and Excel uploads
     supabase.ts        Supabase client (only when configured)
   data/sample.ts       ShopEase sample project
   ui/
@@ -142,10 +165,12 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 
 ## Automated tests
 
-`npm test` runs **92 tests** in 8 suites:
+`npm test` runs **113 tests** in 10 suites:
 
 | Suite | Covers |
 |---|---|
+| `import.test.ts` | CSV/TSV/JSON/AI-reply parsing, loose headings, value normalising, ID generation and duplicates, all-or-nothing import, Excel export → import round trip |
+| `bugReport.test.ts` | Bug report content, HTML escaping, embedded image evidence, one page per defect |
 | `validation.test.ts` | Required fields, enum allow-lists, ID format and uniqueness, valid and invalid execution statuses, date rules, evidence size |
 | `metrics.test.ts` | Empty projects, latest-run-wins including same-day ties, deprecated exclusion, exact sample-project figures, rounding, module totals that add up, filters and defect scoping |
 | `operations.test.ts` | Create/edit/delete for every entity, cascade and unlink behaviour, history preservation, test case left untouched by execution, defect linking rules, defect pre-fill |

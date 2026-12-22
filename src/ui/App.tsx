@@ -7,6 +7,7 @@ import { TestCases } from './pages/TestCases';
 import { Execution } from './pages/Execution';
 import { Defects } from './pages/Defects';
 import { Reports } from './pages/Reports';
+import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 
 export const PAGES = [
@@ -35,6 +36,7 @@ export function App() {
   const [page, setPage] = useState<PageKey>(pageFromHash);
   const [focus, setFocus] = useState<NavTarget | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -52,7 +54,10 @@ export function App() {
     <div className="welcome">
       <h1>Welcome to TestPilot</h1>
       <p>Create a test project to start organising test cases, recording executions and tracking defects.</p>
-      <button className="btn primary" onClick={() => setCreating(true)}>Create your first project</button>
+      <div className="actions" style={{ justifyContent: 'center' }}>
+        <button className="btn primary" onClick={() => setCreating(true)}>Create your first project</button>
+        <button className="btn" onClick={() => setImporting(true)}>Import test cases from a file / AI</button>
+      </div>
     </div>
   ) : page === 'overview' ? <Overview navigate={navigate} onNewProject={() => setCreating(true)} />
     : page === 'cases' ? <TestCases navigate={navigate} focus={focus?.page === 'cases' ? focus : null} />
@@ -82,7 +87,8 @@ export function App() {
         <AccountBox account={account} saving={saving} />
       </aside>
       <main className="content">{body}</main>
-      {creating && <ProjectForm onClose={() => setCreating(false)} />}
+      {creating && <ProjectForm onClose={() => setCreating(false)} onImport={() => { setCreating(false); setImporting(true); }} />}
+      {importing && <ImportCases startNew onClose={() => setImporting(false)} onDone={() => navigate({ page: 'cases' })} />}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>{t.text}</div>
@@ -112,7 +118,7 @@ function AccountBox({ account, saving }: { account: ReturnType<typeof useStore>[
   );
 }
 
-export function ProjectForm({ onClose, editId }: { onClose: () => void; editId?: string }) {
+export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void; editId?: string; onImport?: () => void }) {
   const { data, apply, setProjectId } = useStore();
   const existing = data.projects.find((p) => p.id === editId);
   const [name, setName] = useState(existing?.name ?? '');
@@ -140,6 +146,11 @@ export function ProjectForm({ onClose, editId }: { onClose: () => void; editId?:
         <TextInput label="Project name" value={name} onChange={setName} error={errors.name} required wide />
         <TextArea label="Description" value={description} onChange={setDescription} placeholder="Scope, release, environments, test approach…" />
         <TextInput label="Modules / features" value={modules} onChange={setModules} placeholder="e.g. Login, Checkout, Payments API" wide />
+        {!existing && onImport && (
+          <p className="hint wide">
+            Already have test cases? <button type="button" className="link" onClick={onImport}>Create the project from a file or AI output</button> (CSV, Excel or JSON).
+          </p>
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>

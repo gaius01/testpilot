@@ -35,6 +35,8 @@ interface StoreValue {
   uploadEvidence?: (file: File) => Promise<Attachment>;
   /** Open an evidence file (data URL, or a signed link for stored files). */
   openEvidence: (a: Attachment) => void;
+  /** An embeddable source for image evidence (data URL), or undefined if it can't be fetched. */
+  evidenceImage: (a: Attachment) => Promise<string | undefined>;
   toasts: Toast[];
   notify: (text: string, kind?: Toast['kind']) => void;
   dismiss: (id: number) => void;
@@ -146,6 +148,27 @@ export function StoreProvider({ children, initialData, account }: { children: Re
     [cloud, notify],
   );
 
+  const evidenceImage = useCallback(
+    async (a: Attachment): Promise<string | undefined> => {
+      if (!a.type.startsWith('image/')) return undefined;
+      if (a.dataUrl) return a.dataUrl;
+      if (!cloud) return undefined;
+      try {
+        // Inline the image so a downloaded report still shows it after the signed link expires.
+        const blob = await (await fetch(await cloud.backend.evidenceUrl(a))).blob();
+        return await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(r.error);
+          r.readAsDataURL(blob);
+        });
+      } catch {
+        return undefined;
+      }
+    },
+    [cloud],
+  );
+
   // Keep the selected project valid when projects are added or removed.
   useEffect(() => {
     if (!data.projects.some((p) => p.id === projectId)) setProjectIdState(data.projects[0]?.id ?? '');
@@ -219,11 +242,12 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       saving: pending > 0,
       uploadEvidence: cloud ? (f: File) => cloud.backend.uploadEvidence(f) : undefined,
       openEvidence,
+      evidenceImage,
       toasts,
       notify,
       dismiss,
     }),
-    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, toasts, notify, dismiss],
+    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, toasts, notify, dismiss],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

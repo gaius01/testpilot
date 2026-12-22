@@ -172,3 +172,67 @@ describe('Defects and reports pages', () => {
     expect(within(history).getAllByRole('row')).toHaveLength(sampleData().executions.length + 1);
   });
 });
+
+describe('Importing test cases and bug reports', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('creates a new project from pasted AI output, then the cases can be edited', async () => {
+    const user = renderApp(emptyData());
+    await user.click(screen.getByRole('button', { name: 'Import test cases from a file / AI' }));
+    const reply = 'Here you go:\n```json\n' + JSON.stringify([
+      { 'Test Case ID': 'TC-CART-001', Module: 'Cart', Feature: 'Add item', 'Test Scenario': 'Add one item', 'Test Steps': ['Open product', 'Click Add'], 'Expected Result': 'Badge shows 1', Priority: 'High', 'Test Type': 'Functional', Status: 'Ready' },
+      { Module: 'Cart', Feature: 'Remove item', 'Test Scenario': 'Remove the only item', 'Test Steps': '1. Click Remove', 'Expected Result': 'Cart is empty', Priority: 'Medium', 'Test Type': 'UI' },
+      { 'Test Case ID': 'TC-CART-009', Module: 'Cart', 'Test Scenario': 'No steps', 'Expected Result': 'x' },
+    ]) + '\n```';
+    await user.click(screen.getByLabelText('Paste test cases'));
+    await user.paste(reply);
+    await user.click(screen.getByRole('button', { name: 'Read pasted text' }));
+
+    expect(screen.getByText('2 ready to import')).toBeInTheDocument();
+    expect(screen.getByText('1 with problems (will be skipped)')).toBeInTheDocument();
+    expect(screen.getByText('Test Steps is required')).toBeInTheDocument();
+    const importBtn = screen.getByRole('button', { name: 'Import 2 test cases' });
+    expect(importBtn).toBeDisabled();
+    await user.type(screen.getByLabelText('New project name'), 'Shop Cart');
+    await user.click(importBtn);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Test Cases');
+    const data = stored();
+    expect(data.projects.map((p) => p.name)).toEqual(['Shop Cart']);
+    expect(data.testCases.map((t) => t.caseId).sort()).toEqual(['TC-CART-001', 'TC-CART-002']);
+
+    await user.click(screen.getByText('Add one item'));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const scenario = screen.getByLabelText(/Test Scenario/);
+    await user.clear(scenario);
+    await user.type(scenario, 'Add one item to an empty cart');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(stored().testCases.find((t) => t.caseId === 'TC-CART-001')!.scenario).toBe('Add one item to an empty cart');
+  });
+
+  it('removes a row from the preview before importing into the current project', async () => {
+    const user = renderApp(sampleData(), 'cases');
+    const before = stored().testCases.length;
+    await user.click(screen.getByRole('button', { name: 'Import from file / AI' }));
+    await user.click(screen.getByLabelText('Paste test cases'));
+    await user.paste('Module,Feature,Scenario,Steps,Expected\nSearch,Filters,Filter by price,1. Set range,Only matching items\nSearch,Filters,Filter by brand,1. Pick brand,Only that brand\n');
+    await user.click(screen.getByRole('button', { name: 'Read pasted text' }));
+    await user.click(screen.getByRole('button', { name: 'Remove row 3' }));
+    await user.click(screen.getByRole('button', { name: 'Import 1 test case' }));
+    const after = stored().testCases;
+    expect(after.length).toBe(before + 1);
+    expect(after.some((t) => t.scenario === 'Filter by price')).toBe(true);
+    expect(after.some((t) => t.scenario === 'Filter by brand')).toBe(false);
+  });
+
+  it('opens a styled bug report for a defect and can go to edit it', async () => {
+    const user = renderApp(sampleData(), 'defects');
+    await user.click(screen.getByText('BUG-001'));
+    await user.click(screen.getByRole('button', { name: 'Bug report / PDF' }));
+    const frame = await screen.findByTitle('Bug report preview');
+    expect(frame.getAttribute('srcdoc')).toContain('BUG-001');
+    expect(screen.getByRole('button', { name: 'Save as PDF' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Edit details' }));
+    expect(screen.getByRole('dialog', { name: 'Edit BUG-001' })).toBeInTheDocument();
+  });
+});

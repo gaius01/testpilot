@@ -1,15 +1,8 @@
 import { buildReport, type CaseResultRow } from '../domain/report';
 import { RUN_STATUSES, SEVERITIES, type AppData, type RunStatus } from '../domain/types';
+import { escapeHtml } from './escape';
 
-/** Escape text for safe inclusion in HTML (test data often contains markup on purpose). */
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+export { escapeHtml };
 
 const e = escapeHtml;
 const multiline = (v: string) => e(v).replace(/\n/g, '<br>');

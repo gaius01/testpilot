@@ -129,6 +129,27 @@ export function saveTestCase(data: AppData, input: Partial<TestCase>): OpResult 
   };
 }
 
+/**
+ * Creates many test cases at once (file import). All-or-nothing: if any case is
+ * invalid nothing is saved, and the error names the case that failed.
+ */
+export function importTestCases(data: AppData, projectId: string, inputs: Partial<TestCase>[]): OpResult {
+  if (!data.projects.some((p) => p.id === projectId)) return fail({ projectId: 'Select a project to import into' });
+  if (!inputs.length) return fail({ file: 'There are no test cases to import' });
+  let next = data;
+  for (const [i, raw] of inputs.entries()) {
+    // Preview rows carry a temporary id; imported cases are always new records.
+    const { id: _preview, createdAt: _c, updatedAt: _u, ...input } = raw;
+    const r = saveTestCase(next, { ...input, projectId });
+    if (!r.ok) {
+      const label = input.caseId?.trim() || `row ${i + 1}`;
+      return fail({ file: `${label}: ${Object.values(r.errors).join('; ')}` });
+    }
+    next = r.data;
+  }
+  return { ok: true, id: projectId, data: next };
+}
+
 /** Deletes the case and its execution history. Linked defects are kept but unlinked. */
 export function deleteTestCase(data: AppData, testCaseId: string): AppData {
   return {

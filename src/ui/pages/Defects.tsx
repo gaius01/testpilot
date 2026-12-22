@@ -8,6 +8,7 @@ import { deleteDefect, moduleList, saveDefect } from '../../store/operations';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
+import { BugReport } from '../BugReport';
 
 const SEVERITY_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
 
@@ -18,6 +19,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
   const [f, setF] = useState<DefectFilters>({});
   const [editing, setEditing] = useState<Partial<Defect> | null>(null);
   const [viewId, setViewId] = useState<string | null>(focus?.defectId ?? null);
+  const [reportIds, setReportIds] = useState<string[] | null>(null);
   useEffect(() => {
     if (focus?.defectId) setViewId(focus.defectId);
   }, [focus]);
@@ -49,6 +51,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           <p className="muted">{slice.defects.length} defect{slice.defects.length === 1 ? '' : 's'} · {open} open</p>
         </div>
         <div className="actions">
+          {rows.length > 0 && <button className="btn" onClick={() => setReportIds(rows.map((d) => d.id))} title="One styled report per defect shown below, ready to save as PDF">Bug reports ({rows.length})</button>}
           <button className="btn primary" onClick={() => setEditing({ projectId, severity: 'Major', priority: 'Medium', status: 'New' })}>+ New defect</button>
         </div>
       </header>
@@ -99,6 +102,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <>
               <DeleteDefect d={viewing} onDone={() => setViewId(null)} />
               <span className="spacer" />
+              <button className="btn" onClick={() => setReportIds([viewing.id])}>Bug report / PDF</button>
               <button className="btn primary" onClick={() => { setEditing(viewing); setViewId(null); }}>Edit</button>
             </>
           }
@@ -122,6 +126,13 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <Detail label="Raised / updated" value={`${viewing.createdAt.slice(0, 10)} / ${viewing.updatedAt.slice(0, 10)}`} />
           </dl>
         </Modal>
+      )}
+      {reportIds && (
+        <BugReport
+          defectIds={reportIds}
+          onClose={() => setReportIds(null)}
+          onEdit={(d) => { setReportIds(null); setViewId(null); setEditing(d); }}
+        />
       )}
       {editing && <DefectForm initial={editing} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); setViewId(id); }} />}
     </div>

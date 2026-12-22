@@ -9,6 +9,7 @@ import { deleteTestCase, moduleList, saveTestCase } from '../../store/operations
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
+import { ImportCases } from '../ImportCases';
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
@@ -18,6 +19,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
   const [showDeprecated, setShowDeprecated] = useState(false);
   const [editing, setEditing] = useState<Partial<TestCase> | null>(null);
   const [viewId, setViewId] = useState<string | null>(focus?.caseId ?? null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     if (focus?.caseId) setViewId(focus.caseId);
@@ -41,6 +43,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
           <p className="muted">{slice.cases.length} test case{slice.cases.length === 1 ? '' : 's'} in this project</p>
         </div>
         <div className="actions">
+          <button className="btn" onClick={() => setImporting(true)}>Import from file / AI</button>
           <button className="btn primary" onClick={() => setEditing({ projectId, priority: 'Medium', type: 'Functional', status: 'Ready', module: filters.module ?? '' })}>
             + New test case
           </button>
@@ -60,7 +63,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
       </section>
 
       {slice.cases.length === 0 ? (
-        <Empty title="No test cases yet">Create the first test case for this project with “New test case”.</Empty>
+        <Empty title="No test cases yet">Create the first test case with “New test case”, or <button className="link" onClick={() => setImporting(true)}>import them from a file or an AI tool</button>.</Empty>
       ) : rows.length === 0 ? (
         <Empty title="No test cases match these filters"><button className="btn ghost small" onClick={() => setFilters({})}>Clear filters</button></Empty>
       ) : (
@@ -101,6 +104,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
           navigate={navigate}
         />
       )}
+      {importing && <ImportCases onClose={() => setImporting(false)} />}
       {editing && <CaseForm initial={editing} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); setViewId(id); }} />}
     </div>
   );

@@ -223,3 +223,26 @@ input, select, textarea { font: inherit; color: inherit; }
 .auth-msg.info { background: #eff6ff; color: #1d4ed8; }
 .auth-links { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .auth-demo { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 16px; display: grid; gap: 6px; justify-items: center; text-align: center; }
+
+/* import */
+.import-steps { display: grid; gap: 14px; }
+.import-step { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.import-step h3 { margin: 0 0 4px; font-size: 14px; }
+.import-step p { margin: 0 0 10px; }
+.import-step .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dropzone { display: grid; place-items: center; gap: 4px; text-align: center; padding: 22px; border: 2px dashed #c4ccd8; border-radius: var(--radius); background: #f9fafb; cursor: pointer; }
+.dropzone.over, .dropzone:hover { border-color: var(--accent); background: #eff6ff; }
+.dropzone input { display: none; }
+.paste-box { width: 100%; min-height: 110px; margin: 10px 0 8px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.prompt-box { width: 100%; min-height: 220px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: #f9fafb; }
+.import-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.import-summary .ok { color: #047857; font-weight: 600; }
+.import-summary .bad { color: #b91c1c; font-weight: 600; }
+.import-target { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 12px; }
+.import-target input[type="text"] { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; min-width: 260px; }
+.import-table td.issues { font-size: 12px; max-width: 280px; }
+.import-table tr.row-error { background: #fef2f2; }
+.issue-error { color: #b91c1c; }
+.issue-warn { color: #92400e; }
+.columns-table td:first-child { white-space: nowrap; font-weight: 600; }
+.modal-xl .modal-body { padding: 0; flex: 1; display: flex; overflow: hidden; }
