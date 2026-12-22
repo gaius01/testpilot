@@ -2,6 +2,7 @@
 // Only the chosen PRD is sent: no other PRDs, tickets or earlier test cases, so the
 // cases follow this PRD's scope and nothing else.
 import { CASE_STATUSES, PRIORITIES, TEST_TYPES, type AppData, type CaseStatus } from './types';
+import type { RawRow } from './importCases';
 
 /** Most test cases asked for in one generation (the reply has to fit DeepSeek's output limit). */
 export const MAX_GENERATE = 30;
@@ -15,6 +16,52 @@ export interface GenerateOptions {
   focus?: string;
   /** Status the generated cases get (Draft by default, so someone reviews them first). */
   status?: CaseStatus;
+}
+
+export interface GenerationPrompt {
+  prompt: string;
+  /** True when only the first PRD_PROMPT_CHARS characters of the PRD could be sent. */
+  truncated: boolean;
+}
+
+/**
+ * Test cases that are already complete in a reply that is still arriving (or was cut
+ * off): every whole {...} object inside the first [...] list.
+ */
+export function completedObjects(text: string): RawRow[] {
+  const start = text.indexOf('[');
+  if (start < 0) return [];
+  const rows: RawRow[] = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let objStart = -1;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') inString = true;
+    else if (c === '{') {
+      if (depth === 0) objStart = i;
+      depth++;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0 && objStart >= 0) {
+        try {
+          const obj = JSON.parse(text.slice(objStart, i + 1));
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) rows.push(obj as RawRow);
+        } catch {
+          /* not valid JSON: skip it */
+        }
+        objStart = -1;
+      }
+    } else if (c === ']' && depth === 0) break;
+  }
+  return rows;
 }
 
 export interface GenerationPrompt {

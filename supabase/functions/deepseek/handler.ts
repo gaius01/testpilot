@@ -1,7 +1,8 @@
 // DeepSeek relay for TestPilot. Holds each user's DeepSeek API key on the server and makes
 // exactly one chat completion per "generate" request; it does nothing else with DeepSeek
-// (no key checks, no follow-up calls, no streaming). Plain TypeScript with its
-// dependencies passed in, so it can be tested outside Deno.
+// (no key checks, no follow-up calls). The reply is streamed straight back to the browser
+// as DeepSeek writes it, so test cases appear as they are written and the request never
+// sits idle. Plain TypeScript with its dependencies passed in, so it can be tested outside Deno.
 
 export interface KeyRecord {
   hint: string;
@@ -17,7 +18,7 @@ export interface Deps {
   removeKey(userId: string): Promise<void>;
   fetch: typeof fetch;
   model?: string;
-  /** Milliseconds to wait for DeepSeek. */
+  /** Milliseconds to let one generation run (the hosting platform may stop it sooner). */
   timeoutMs?: number;
 }
 
@@ -103,9 +104,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
             response_format: { type: 'json_object' },
             temperature: 0.7,
             max_tokens: 8192,
-            stream: false,
+            stream: true,
+            stream_options: { include_usage: true },
           }),
-          signal: AbortSignal.timeout(deps.timeoutMs ?? 140_000),
+          // Stops DeepSeek when the user presses Stop or closes the page, or after the time limit.
+          signal: AbortSignal.any([req.signal, AbortSignal.timeout(deps.timeoutMs ?? 390_000)]),
         });
       } catch (e) {
         const timedOut = (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError';
@@ -121,19 +124,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
         }
         return fail(deepseekError(res.status, detail), 502);
       }
-      const out = (await res.json()) as {
-        model?: string;
-        choices?: { message?: { content?: string }; finish_reason?: string }[];
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
-      };
-      const choice = out.choices?.[0];
-      const content = choice?.message?.content ?? '';
-      if (!content.trim()) return fail('DeepSeek returned an empty reply. Try again.', 502);
-      return json({
-        content,
-        finishReason: choice?.finish_reason ?? '',
-        model: out.model ?? deps.model ?? 'deepseek-chat',
-        usage: { promptTokens: out.usage?.prompt_tokens ?? 0, completionTokens: out.usage?.completion_tokens ?? 0 },
+      if (!res.body) return fail('DeepSeek returned an empty reply. Try again.', 502);
+      // Server-sent events from DeepSeek, passed through unchanged.
+      return new Response(res.body, {
+        status: 200,
+        headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' },
       });
     }
     default:

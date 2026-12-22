@@ -128,7 +128,7 @@ export function ImportCases({ startNew, onClose, onDone, initial, prdId }: {
       <span className="spacer" />
       <button className="btn ghost" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={!preview?.valid.length || (toNew && (!newName.trim() || !qaEngineer.trim()))} onClick={runImport}>
-        {initial ? 'Add' : 'Import'} {preview?.valid.length ?? 0} test case{preview?.valid.length === 1 ? '' : 's'}
+        {initial ? `Next → add ${preview?.valid.length ?? 0} test case${preview?.valid.length === 1 ? '' : 's'}` : `Import ${preview?.valid.length ?? 0} test case${preview?.valid.length === 1 ? '' : 's'}`}
       </button>
     </>
   ) : (

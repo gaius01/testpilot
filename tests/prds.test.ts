@@ -7,6 +7,11 @@ import { TABLES, diffData, fromRow } from '../src/store/remote';
 import { diffActivity, describeEntry } from '../src/domain/activity';
 import { parseData } from '../src/store/persistence';
 import { handle, KEY_PATTERN, type Deps } from '../supabase/functions/deepseek/handler';
+import { completedObjects } from '../src/domain/generation';
+import { parseSse, streamGeneration } from '../src/services/ai';
+
+const sse = (events: string[]) => events.map((e) => `data: ${e}\n\n`).join('');
+const delta = (content: string, finish: string | null = null) => JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] });
 import type { AppData } from '../src/domain/types';
 
 const ok = <T extends { ok: boolean }>(r: T) => {
@@ -136,14 +141,16 @@ describe('deepseek server function', () => {
       removeKey: async () => { store.key = null; },
       fetch: vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         calls.push({ url: String(url), body: JSON.parse(String(init!.body)), auth: String((init!.headers as Record<string, string>).Authorization) });
-        return new Response(JSON.stringify({ model: 'deepseek-chat', choices: [{ message: { content: '{"testCases":[]}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { status: 200 });
+        return new Response(sse([delta('{"testCases":'), delta('[]}', 'stop'), JSON.stringify({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } }), '[DONE]']), { status: 200 });
       }) as unknown as typeof fetch,
     };
+    const raw = (body: unknown, token = 'good') =>
+      handle(new Request('https://x/functions/v1/deepseek', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), deps);
     const call = async (body: unknown, token = 'good') => {
-      const res = await handle(new Request('https://x/functions/v1/deepseek', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), deps);
+      const res = await raw(body, token);
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     };
-    return { store, calls, deps, call };
+    return { store, calls, deps, call, raw };
   };
 
   it('requires a signed-in user', async () => {
@@ -166,17 +173,19 @@ describe('deepseek server function', () => {
     expect(KEY_PATTERN.test('sk-short')).toBe(false);
   });
 
-  it('makes exactly one DeepSeek call per generation, with the stored key', async () => {
-    const { call, calls } = setup();
-    const r = await call({ action: 'generate', prompt: 'PRD text' });
-    expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ content: '{"testCases":[]}', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5 } });
+  it('makes exactly one DeepSeek call per generation, with the stored key, and streams the reply back', async () => {
+    const { raw, calls } = setup();
+    const res = await raw({ action: 'generate', prompt: 'PRD text' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toMatch(/text\/event-stream/);
+    const r = await streamGeneration(res);
+    expect(r).toEqual({ content: '{"testCases":[]}', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5 } });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe('https://api.deepseek.com/chat/completions');
     expect(calls[0].auth).toBe('Bearer sk-1234567890abcdefXYZ9');
-    expect(calls[0].body).toMatchObject({ model: 'deepseek-chat', stream: false, response_format: { type: 'json_object' } });
+    expect(calls[0].body).toMatchObject({ model: 'deepseek-chat', stream: true, response_format: { type: 'json_object' } });
     expect((calls[0].body.messages as { role: string; content: string }[]).map((m) => m.role)).toEqual(['system', 'user']);
-    expect(JSON.stringify(r.body)).not.toContain('sk-1234');
+    expect(r.content).not.toContain('sk-1234');
   });
 
   it('explains missing keys and DeepSeek errors', async () => {
@@ -189,5 +198,34 @@ describe('deepseek server function', () => {
     expect(r.body.error).toMatch(/no balance/);
     expect((await s.call({ action: 'generate', prompt: '' })).status).toBe(400);
     expect((await s.call({ action: 'nope' })).status).toBe(400);
+  });
+});
+
+describe('streaming progress', () => {
+  it('reads server-sent events split across chunks, ignoring keep-alives', () => {
+    const a = parseSse(': keep-alive\n\ndata: ' + delta('{"a"') + '\n\ndata: ' + delta(':1}').slice(0, 10));
+    expect(a.chunks).toHaveLength(1);
+    expect(a.done).toBe(false);
+    const b = parseSse(a.rest + delta(':1}').slice(10) + '\n\ndata: [DONE]\n\n');
+    expect(b.chunks[0].choices![0].delta!.content).toBe(':1}');
+    expect(b.done).toBe(true);
+  });
+
+  it('reports the text as it grows and returns the whole reply', async () => {
+    const enc = new TextEncoder();
+    const parts = [`data: ${delta('{"testCases":[{"Test Scenario":"A"},')}\n\n`, `data: ${delta('{"Test Scenario":"B"}]}', 'stop')}\n\ndata: [DONE]\n\n`];
+    const body = new ReadableStream<Uint8Array>({ start(c) { for (const p of parts) c.enqueue(enc.encode(p)); c.close(); } });
+    const seen: number[] = [];
+    const r = await streamGeneration(new Response(body), (p) => seen.push(completedObjects(p.text).length));
+    expect(seen).toEqual([1, 2]);
+    expect(r.finishReason).toBe('stop');
+    expect(completedObjects(r.content).map((x) => x['Test Scenario'])).toEqual(['A', 'B']);
+  });
+
+  it('finds finished test cases in a reply that is still arriving or was cut off', () => {
+    const partial = '{"testCases": [{"Test Scenario": "Has a } brace and \\"quote\\"", "Test Steps": "1. x"}, {"Test Scenario": "Second"}, {"Test Scen';
+    expect(completedObjects(partial).map((r) => r['Test Scenario'])).toEqual(['Has a } brace and "quote"', 'Second']);
+    expect(completedObjects('{"testCases": [')).toEqual([]);
+    expect(completedObjects('no json')).toEqual([]);
   });
 });

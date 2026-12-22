@@ -115,7 +115,7 @@ Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), step
 
 **Requirements** in the sidebar lists the project's PRDs. Each PRD has a title, an optional ticket link and the requirements text. Test cases for a PRD can be written by hand, uploaded (CSV, Excel, JSON), or generated. Generating is optional, and all three link the cases to the PRD.
 
-**Generate with DeepSeek** sends **one request** containing **only that PRD** and the rules for the output: stay strictly within the PRD's scope, cover each requirement and acceptance criterion, write no more than the number you ask for (up to 30), and use the project's modules. No other PRDs, tickets or earlier test cases are sent. You can add extra instructions that narrow the work (e.g. "only the refund flow"), and **See exactly what will be sent** shows the full request. When the reply arrives generation stops: the cases open in the import preview, where you remove any you don't want and add the rest (as *Draft* by default, or *Ready*). TestPilot numbers them itself, so IDs never clash.
+**Generate with DeepSeek** sends **one request** containing **only that PRD** and the rules for the output: stay strictly within the PRD's scope, cover each requirement and acceptance criterion, write no more than the number you ask for (up to 30), and use the project's modules. No other PRDs, tickets or earlier test cases are sent. You can add extra instructions that narrow the work (e.g. "only the refund flow"), and **See exactly what will be sent** shows the full request. The reply streams back as DeepSeek writes it: a progress bar, a timer and the list of test cases fill in live, and **Stop** keeps whatever is finished. When the reply is complete, generation stops and the cases open for review, where you remove any you don't want. **Next →** adds the rest (as *Draft* by default, or *Ready*) and takes you to the Overview to start testing. TestPilot numbers the cases itself, so IDs never clash.
 
 The **DeepSeek API key** is saved on the Requirements page and stored on the server, in a table only the Edge Function can read. The app only ever shows its last four characters. Saving a key doesn't call DeepSeek: the only DeepSeek call is the generation itself. Generation needs you to be signed in; demo mode explains this.
 
@@ -205,7 +205,7 @@ supabase/functions/    deepseek: stores the DeepSeek key, makes the one generati
 
 ## Automated tests
 
-`npm test` runs **168 tests** in 14 suites:
+`npm test` runs **171 tests** in 14 suites:
 
 | Suite | Covers |
 |---|---|

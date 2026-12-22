@@ -34,7 +34,8 @@ describe('Project picker', () => {
 
     await user.click(within(grid).getByRole('button', { name: 'Open Mobile App' }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mobile App');
-    expect(screen.getByLabelText('Current project')).toHaveDisplayValue(/Mobile App/);
+    expect(screen.getByLabelText('Current project')).toHaveTextContent('Mobile App');
+    expect(screen.queryByRole('combobox', { name: 'Current project' })).not.toBeInTheDocument();
 
     // The TestPilot logo is the way home.
     expect(screen.queryByRole('button', { name: /New project|All projects/ })).not.toBeInTheDocument();

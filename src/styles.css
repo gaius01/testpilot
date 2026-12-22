@@ -24,8 +24,9 @@ input, select, textarea { font: inherit; color: inherit; }
 .brand:hover { opacity: .8; }
 .brand:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .logo { display: inline-block; transform: rotate(-30deg); }
-.project-picker { display: grid; gap: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 0 4px; }
-.project-picker select { width: 100%; min-width: 0; background: #fff; color: var(--text); border-radius: 6px; border: 0; padding: 7px 8px; font-size: 13px; text-transform: none; letter-spacing: 0; }
+.project-current { display: grid; gap: 2px; padding: 0 6px; }
+.project-current span { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #9fb3cc; }
+.project-current strong { color: #fff; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 .sidebar nav { display: grid; gap: 2px; }
 .sidebar nav a { color: #dbe5f1; text-decoration: none; padding: 9px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; }
 .sidebar nav a:hover { background: rgba(255,255,255,.08); }
@@ -394,3 +395,12 @@ input, select, textarea { font: inherit; color: inherit; }
   .picker-tile { width: 128px; }
   .picker-avatar { width: 120px; height: 120px; font-size: 40px; }
 }
+.gen-progress { display: grid; gap: 10px; }
+.gen-head { display: flex; justify-content: space-between; align-items: baseline; }
+.gen-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; position: relative; }
+.gen-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #7c3aed); border-radius: inherit; transition: width .3s ease; }
+.gen-bar span.indeterminate { width: 35%; position: absolute; animation: gen-slide 1.2s ease-in-out infinite; }
+@keyframes gen-slide { from { left: -35%; } to { left: 100%; } }
+.gen-list { margin: 0; padding-left: 22px; max-height: 300px; overflow: auto; display: grid; gap: 4px; }
+.gen-list li { animation: picker-in .3s ease both; }
+@media (prefers-reduced-motion: reduce) { .gen-bar span.indeterminate { animation: none; width: 100%; opacity: .4; } .gen-list li { animation: none; } }

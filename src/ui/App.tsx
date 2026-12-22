@@ -12,7 +12,7 @@ import { Requirements } from './pages/Requirements';
 import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 import { DEFAULT_ENVIRONMENTS } from '../domain/types';
-import { envName, envPosition, isReleased } from '../domain/environments';
+import { envPosition } from '../domain/environments';
 import { EnvSwitcher, StageSteps } from './Pipeline';
 import { ProjectPicker } from './ProjectPicker';
 
@@ -40,7 +40,7 @@ const pageFromHash = (): PageKey => {
 };
 
 export function App() {
-  const { data, project, projectId, setProjectId, toasts, dismiss, account, saving } = useStore();
+  const { project, toasts, dismiss, account, saving } = useStore();
   const [page, setPage] = useState<PageKey>(pageFromHash);
   const [focus, setFocus] = useState<NavTarget | null>(null);
   const [creating, setCreating] = useState(false);
@@ -102,13 +102,12 @@ export function App() {
     <div className="shell">
       <aside className="sidebar">
         <button className="brand" onClick={() => setPicking(true)} title="Home: all projects" aria-label="TestPilot home"><span className="logo">✈</span> TestPilot</button>
-        <label className="project-picker">
-          <span>Project</span>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Current project">
-            {data.projects.length === 0 && <option value="">No projects</option>}
-            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {isReleased(p) ? `✓ Released (${envName(p, p.currentEnvId)})` : envName(p, p.currentEnvId)}</option>)}
-          </select>
-        </label>
+        {project && (
+          <div className="project-current" aria-label="Current project">
+            <span>Project</span>
+            <strong title={project.name}>{project.name}</strong>
+          </div>
+        )}
         {project && <StageSteps project={project} compact />}
         <EnvSwitcher />
         <nav aria-label="Main">

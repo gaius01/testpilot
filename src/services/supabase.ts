@@ -3,6 +3,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
+/** Address of a Supabase Edge Function (when Supabase is configured). */
+export const functionUrl = (name: string) => (url ? `${url.replace(/\/$/, '')}/functions/v1/${name}` : '');
+export const publicKey = key ?? '';
+
 /**
  * The Supabase client, or null when the app is built without Supabase settings
  * (it then runs entirely in the browser, as before).

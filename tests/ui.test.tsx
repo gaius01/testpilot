@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -426,7 +427,14 @@ describe('Requirements and DeepSeek generation', () => {
       status: async () => ({ hasKey, hint: hasKey ? 'sk-…wxyz' : '' }),
       saveKey: async () => { hasKey = true; return { hasKey, hint: 'sk-…wxyz' }; },
       removeKey: async () => { hasKey = false; return { hasKey, hint: '' }; },
-      generate: async (prompt: string) => { prompts.push(prompt); return { content: reply, finishReason: 'stop', model: 'deepseek-chat', usage: { promptTokens: 1, completionTokens: 1 } }; },
+      generate: async (prompt: string, opts?: { onProgress?: (p: { text: string }) => void }) => {
+        prompts.push(prompt);
+        // Arrives in two pieces, like DeepSeek's stream.
+        opts?.onProgress?.({ text: reply.slice(0, Math.floor(reply.length / 2)) });
+        await new Promise((r) => setTimeout(r, 0));
+        opts?.onProgress?.({ text: reply });
+        return { content: reply, finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 1 } };
+      },
     };
     return { ai, prompts };
   };
@@ -439,7 +447,8 @@ describe('Requirements and DeepSeek generation', () => {
     const { ai, prompts } = fakeAi(reply);
     window.history.replaceState(null, '', '#/requirements');
     const user = userEvent.setup();
-    render(<StoreProvider initialData={sampleData()} ai={ai}><App /></StoreProvider>);
+    // StrictMode, as in development: it mounts dialogs twice, which once made the reply get dropped.
+    render(<StrictMode><StoreProvider initialData={sampleData()} ai={ai}><App /></StoreProvider></StrictMode>);
 
     expect(await screen.findByText('sk-…wxyz')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+ Add PRD' }));
@@ -460,15 +469,16 @@ describe('Requirements and DeepSeek generation', () => {
     expect(prompts[0]).not.toContain('Only one code can be applied per order');
     // The AI's ID clashed with an existing case: TestPilot numbers them itself.
     expect(within(review).queryByRole('radiogroup')).not.toBeInTheDocument();
-    await user.click(within(review).getByRole('button', { name: 'Add 2 test cases' }));
+    await user.click(within(review).getByRole('button', { name: 'Next → add 2 test cases' }));
 
     const data = stored();
     const prd = data.prds.find((p) => p.title === 'Checkout – Gift wrap')!;
     const added = data.testCases.filter((t) => t.prdId === prd.id);
     expect(added.map((t) => t.scenario)).toEqual(['Add gift wrap', 'Remove gift wrap']);
     expect(added.every((t) => t.status === 'Draft' && t.caseId !== 'TC-CHK-001')).toBe(true);
-    // The PRD view lists them.
-    expect(screen.getByRole('dialog', { name: 'Checkout – Gift wrap' })).toHaveTextContent('Test cases for this PRD (2)');
+    // Next goes to the Overview, ready to start testing.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ShopEase');
+    expect(screen.getByRole('link', { name: /Overview/ })).toHaveAttribute('aria-current', 'page');
   });
 
   it('explains that generation needs sign-in in browser-only mode', async () => {

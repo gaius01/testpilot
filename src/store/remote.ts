@@ -208,6 +208,13 @@ export class RemoteBackend {
     return (data as Record<string, unknown>[]).map(entryFromRow);
   }
 
+  /** The signed-in user's current access token, for calling Edge Functions directly. */
+  async accessToken(): Promise<string> {
+    const { data, error } = await this.client.auth.getSession();
+    if (error || !data.session) throw new Error('Your session has expired: sign in again');
+    return data.session.access_token;
+  }
+
   /** Calls the "deepseek" Edge Function, which holds the user's key on the server. */
   async ai<T>(body: Record<string, unknown>): Promise<T> {
     const { data, error } = await this.client.functions.invoke('deepseek', { body });
