@@ -82,7 +82,7 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
             ))}
           </ul>
           <div className="run-panel">
-            {selected ? <RunPanel key={selected.id} tc={selected} navigate={navigate} /> : <Empty title="Select a test case">Choose a test case on the left to record its result.</Empty>}
+            {selected ? <RunPanel key={`${selected.id}:${viewEnvId}`} tc={selected} latestStatus={latest.get(selected.id)?.status} navigate={navigate} /> : <Empty title="Select a test case">Choose a test case on the left to record its result.</Empty>}
           </div>
         </div>
       )}
@@ -90,7 +90,7 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
   );
 }
 
-function blankRun(tc: TestCase, qaEngineer = ''): Partial<Run> {
+function blankRun(tc: TestCase, qaEngineer = '', status?: Run['status']): Partial<Run> {
   let tester = '';
   try {
     tester = localStorage.getItem(TESTER_KEY) ?? '';
@@ -98,14 +98,14 @@ function blankRun(tc: TestCase, qaEngineer = ''): Partial<Run> {
     /* ignore */
   }
   tester ||= qaEngineer;
-  return { testCaseId: tc.id, projectId: tc.projectId, status: undefined, actualResult: '', notes: '', tester, executedOn: todayIso() };
+  return { testCaseId: tc.id, projectId: tc.projectId, status, actualResult: '', notes: '', tester, executedOn: todayIso() };
 }
 
-function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => void }) {
+function RunPanel({ tc, latestStatus, navigate }: { tc: TestCase; latestStatus?: Run['status']; navigate: (t: NavTarget) => void }) {
   const { data, apply, update, viewingPast, viewEnvId } = useStore();
   const history = executionHistory(tc.id, data.executions);
   const project = data.projects.find((p) => p.id === tc.projectId);
-  const [run, setRun] = useState<Partial<Run>>(() => blankRun(tc, project?.qaEngineer));
+  const [run, setRun] = useState<Partial<Run>>(() => blankRun(tc, project?.qaEngineer, latestStatus));
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [defectDraft, setDefectDraft] = useState<Partial<Defect> | null>(null);
   const [lastFailedId, setLastFailedId] = useState<string | null>(null);
@@ -113,7 +113,26 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
   const awaitingRetest = defectsAwaitingRetest(data, tc.id);
   const editing = Boolean(run.id);
   const linkedDefects = data.defects.filter((d) => d.testCaseId === tc.id && d.environmentId === project?.currentEnvId);
-  const set = <K extends keyof Run>(k: K) => (v: Run[K]) => setRun((r) => ({ ...r, [k]: v }));
+
+  // Keep the selected status in sync when the latest run in this environment changes
+  // (e.g. after recording, editing, or deleting a run), without clobbering an active edit.
+  useEffect(() => {
+    if (!editing) setRun((r) => (r.status === latestStatus ? r : { ...r, status: latestStatus }));
+  }, [latestStatus, editing]);
+
+  const set = <K extends keyof Run>(k: K) => (v: Run[K]) => {
+    setRun((r) => ({ ...r, [k]: v }));
+    setErrors((e) => {
+      if (!e[k] && !(k === 'status' && (e.actualResult || e.notes))) return e;
+      const next = { ...e };
+      delete next[k];
+      if (k === 'status') {
+        delete next.actualResult;
+        delete next.notes;
+      }
+      return next;
+    });
+  };
 
   const submit = () => {
     const r = apply((d) => saveExecution(d, run), editing ? 'Execution result updated' : `${tc.caseId} recorded as ${run.status}`);
@@ -126,7 +145,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
     setErrors({});
     setLastFailedId(run.status === 'Failed' ? r.id! : null);
     setJustPassed(run.status === 'Passed' && !editing);
-    setRun(blankRun(tc, project?.qaEngineer));
+    setRun(blankRun(tc, project?.qaEngineer, run.status));
   };
 
   const failedRun = lastFailedId ? data.executions.find((e) => e.id === lastFailedId) : undefined;
@@ -135,7 +154,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
   return (
     <div>
       <div className="run-head">
-        <h2><span className="mono">{tc.caseId}</span> {tc.scenario}</h2>
+        <h2><span className="mono">{tc.caseId}</span> {tc.scenario} <Badge value={latestStatus ?? NOT_EXECUTED} /></h2>
         <button className="btn ghost small" onClick={() => navigate({ page: 'cases', caseId: tc.id })}>Open test case</button>
       </div>
       <dl className="details">
@@ -194,7 +213,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
           <EvidenceInput value={run.evidence} onChange={(a) => set('evidence')(a)} error={errors.evidence} />
         </div>
         <div className="form-actions">
-          {editing && <button type="button" className="btn ghost" onClick={() => { setRun(blankRun(tc, project?.qaEngineer)); setErrors({}); }}>Cancel edit</button>}
+          {editing && <button type="button" className="btn ghost" onClick={() => { setRun(blankRun(tc, project?.qaEngineer, latestStatus)); setErrors({}); }}>Cancel edit</button>}
           <button type="submit" className="btn primary">{editing ? 'Update result' : 'Save result'}</button>
         </div>
       </form>

@@ -7,6 +7,8 @@ import {
   DEFECT_HEADERS, HISTORY_HEADERS, RESULT_HEADERS, TEST_CASE_HEADERS,
   buildExecutionWorkbook, buildTestCasesWorkbook, safeFileName, workbookToBytes,
 } from '../src/services/excelExport';
+import { TEST_CASE_CSV_HEADERS, buildTestCasesCsv, testCasesToCsv } from '../src/services/csvExport';
+import { parseDelimited, prepareImport, rowsFromTable } from '../src/domain/importCases';
 import { escapeHtml, generateHtmlReport } from '../src/services/htmlReport';
 import { emptyData } from '../src/domain/types';
 import { saveProject } from '../src/store/operations';
@@ -48,6 +50,53 @@ describe('Excel export – test cases', () => {
     const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Empty' }));
     const ws = (await roundTrip(buildTestCasesWorkbook(p.data, p.id))).getWorksheet('Test Cases')!;
     expect(rowsOf(ws)).toEqual([[...TEST_CASE_HEADERS]]);
+  });
+});
+
+describe('CSV export – test cases', () => {
+  it('uses a UTF-8 BOM, exact headings matching Excel, and round-trips through the importer', () => {
+    const d = sampleData();
+    const csv = buildTestCasesCsv(d, SAMPLE_PROJECT_ID);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    const table = parseDelimited(csv);
+    expect(table[0]).toEqual([...TEST_CASE_CSV_HEADERS]);
+    expect(TEST_CASE_CSV_HEADERS).toEqual([...TEST_CASE_HEADERS]);
+    expect(table).toHaveLength(d.testCases.length + 1);
+
+    const auth3 = d.testCases.find((t) => t.caseId === 'TC-AUTH-003')!;
+    const row = table.find((r) => r[0] === 'TC-AUTH-003')!;
+    expect(row).toEqual([
+      auth3.caseId, auth3.module, auth3.feature, auth3.scenario, auth3.preconditions, auth3.steps, auth3.testData,
+      auth3.expectedResult, auth3.priority, auth3.type, auth3.status,
+    ]);
+
+    // Importing into a fresh project preserves every valid case with no errors or unknown columns.
+    const target = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Target' }));
+    const preview = prepareImport(target.data, target.id, rowsFromTable(table));
+    expect(preview.unknownColumns).toEqual([]);
+    expect(preview.missingColumns).toEqual([]);
+    expect(preview.valid).toHaveLength(d.testCases.length);
+  });
+
+  it('quotes commas, double quotes and line breaks per RFC 4180', () => {
+    const tc = sampleData().testCases[0];
+    const special = {
+      ...tc,
+      scenario: 'Handle "quoted", comma-separated values',
+      steps: '1. Open page\n2. Enter "a, b"',
+    };
+    const csv = testCasesToCsv([special]);
+    expect(csv).toContain('"Handle ""quoted"", comma-separated values"');
+    expect(csv).toContain('"1. Open page\n2. Enter ""a, b"""');
+    const parsed = parseDelimited(csv);
+    expect(parsed[1][3]).toBe(special.scenario);
+    expect(parsed[1][5]).toBe(special.steps);
+  });
+
+  it('exports an empty project with headings only', () => {
+    const p = ok(saveProject(emptyData(), { qaEngineer: 'QA', name: 'Empty' }));
+    const csv = buildTestCasesCsv(p.data, p.id);
+    expect(parseDelimited(csv)).toEqual([[...TEST_CASE_CSV_HEADERS]]);
   });
 });
 

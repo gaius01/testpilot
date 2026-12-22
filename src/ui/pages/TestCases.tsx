@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { filterCases, type CaseFilters } from '../../domain/filters';
 import { executionHistory, latestExecutions } from '../../domain/metrics';
 import { projectSlice } from '../../domain/report';
-import { suggestCaseId } from '../../domain/ids';
+import { suggestCaseId, todayIso } from '../../domain/ids';
+import { CSV_MIME, buildTestCasesCsv, safeFileName } from '../../services/csvExport';
 import { CASE_STATUSES, PRIORITIES, RUN_STATUSES, TEST_TYPES, NOT_EXECUTED, type TestCase } from '../../domain/types';
 import type { ValidationErrors } from '../../domain/validation';
 import { deleteTestCase, moduleList, saveTestCase } from '../../store/operations';
 import type { NavTarget } from '../App';
-import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
+import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput, downloadBlob } from '../components';
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
 import { PastEnvBanner, ReleasedBanner } from '../Pipeline';
@@ -18,7 +19,7 @@ import { OPEN_DEFECT_STATUSES } from '../../domain/types';
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
 export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId, project, viewEnvId } = useStore();
+  const { data, projectId, project, viewEnvId, notify } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [showDeprecated, setShowDeprecated] = useState(false);
   const [editing, setEditing] = useState<Partial<TestCase> | null>(null);
@@ -39,6 +40,13 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
   const set = (k: keyof CaseFilters) => (v: string) => setFilters((f) => ({ ...f, [k]: v || undefined }));
   const viewing = slice.cases.find((c) => c.id === viewId);
 
+  const exportCsv = () => {
+    const csv = buildTestCasesCsv(data, projectId);
+    const name = `${safeFileName(project?.name ?? 'project')}_test-cases_${todayIso()}.csv`;
+    downloadBlob(csv, name, CSV_MIME);
+    notify(`Exported ${name}`);
+  };
+
   return (
     <div className="page">
       <header className="page-head">
@@ -47,6 +55,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
           <p className="muted">{slice.cases.length} test case{slice.cases.length === 1 ? '' : 's'} in this project</p>
         </div>
         <div className="actions">
+          {slice.cases.length > 0 && <button className="btn" onClick={exportCsv} title="Export all test cases in this project to CSV">Export CSV</button>}
           <button className="btn" onClick={() => setImporting(true)}>Import from file / AI</button>
           <button className="btn primary" onClick={() => setEditing({ projectId, priority: 'Medium', type: 'Functional', status: 'Ready', module: filters.module ?? '' })}>
             + New test case

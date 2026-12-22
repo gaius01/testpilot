@@ -1,6 +1,9 @@
 import ExcelJS from 'exceljs';
 import { buildReport, type ReportModel } from '../domain/report';
 import type { AppData, RunStatus } from '../domain/types';
+import { safeFileName } from './csvExport';
+
+export { safeFileName };
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -158,8 +161,4 @@ export function buildExecutionWorkbook(data: AppData, projectId: string, now?: D
 
 export async function workbookToBytes(wb: ExcelJS.Workbook): Promise<Uint8Array> {
   return new Uint8Array(await wb.xlsx.writeBuffer());
-}
-
-export function safeFileName(name: string): string {
-  return name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'project';
 }

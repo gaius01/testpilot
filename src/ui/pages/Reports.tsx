@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildReport, textSummary } from '../../domain/report';
 import { todayIso } from '../../domain/ids';
+import { CSV_MIME, buildTestCasesCsv, safeFileName } from '../../services/csvExport';
 import { EXECUTION_STATUSES, RUN_STATUSES, type RunStatus } from '../../domain/types';
 import { sampleData } from '../../data/sample';
 import { useStore } from '../store';
@@ -37,6 +38,13 @@ export function Reports() {
     }
   };
 
+  const exportCasesCsv = () => {
+    const csv = buildTestCasesCsv(data, projectId);
+    const name = `${safeFileName(report.project.name)}_test-cases_${todayIso()}.csv`;
+    downloadBlob(csv, name, CSV_MIME);
+    notify(`Exported ${name}`);
+  };
+
   const htmlReport = async () => {
     const { generateHtmlReport } = await import('../../services/htmlReport');
     return generateHtmlReport(data, projectId, undefined, viewEnvId);
@@ -62,8 +70,9 @@ export function Reports() {
         <section className="panel">
           <h2>Exports</h2>
           <div className="export-list">
-            <ExportRow title="Test cases (Excel)" desc={`All ${report.allCases.length} test case definitions with every field.`}>
+            <ExportRow title="Test cases" desc={`All ${report.allCases.length} test case definitions with every field.`}>
               <button className="btn" disabled={busy !== null} onClick={() => runExport('cases')}>{busy === 'cases' ? 'Exporting…' : 'Export .xlsx'}</button>
+              <button className="btn" onClick={exportCasesCsv}>Export .csv</button>
             </ExportRow>
             <ExportRow title="Execution results (Excel)" desc="Summary, latest result per case, full run history and defects – one sheet each.">
               <button className="btn" disabled={busy !== null} onClick={() => runExport('results')}>{busy === 'results' ? 'Exporting…' : 'Export .xlsx'}</button>

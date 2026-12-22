@@ -264,12 +264,20 @@ const EXAMPLES: Record<ImportField, string>[] = [
   },
 ];
 
-const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+export const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** Serialises rows as RFC 4180 CSV with a UTF-8 BOM so Excel and Google Sheets preserve Unicode. */
+export function rowsToCsv(headers: readonly string[], rows: readonly (readonly string[])[]): string {
+  const lines = [headers, ...rows];
+  return '\uFEFF' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
 
 /** CSV template with the expected headings and two worked examples. Opens in Excel or Google Sheets. */
 export function templateCsv(): string {
-  const lines = [IMPORT_COLUMNS.map((c) => c.header), ...EXAMPLES.map((ex) => IMPORT_COLUMNS.map((c) => ex[c.field]))];
-  return '\uFEFF' + lines.map((l) => l.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  return rowsToCsv(
+    IMPORT_COLUMNS.map((c) => c.header),
+    EXAMPLES.map((ex) => IMPORT_COLUMNS.map((c) => ex[c.field])),
+  );
 }
 
 /** Prompt to paste into ChatGPT, Claude, Gemini etc. Its output can be pasted or uploaded as is. */

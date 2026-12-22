@@ -122,17 +122,30 @@ describe('Execution and defect workflow', () => {
     expect(screen.getByText('Execution status must be Passed, Failed or Blocked')).toBeInTheDocument();
 
     await user.click(screen.getByLabelText('Blocked'));
+    expect(screen.queryByText('Execution status must be Passed, Failed or Blocked')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Blocked')).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Save result' }));
     expect(screen.getByText(/Actual Result is required when a test is Blocked/)).toBeInTheDocument();
     expect(screen.getByText(/Explain what is blocking/)).toBeInTheDocument();
 
     await user.click(screen.getByLabelText('Passed'));
+    expect(screen.queryByText(/Actual Result is required when a test is Blocked/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Explain what is blocking/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/Actual Result/), 'Items still in basket');
     await user.click(screen.getByRole('button', { name: 'Save result' }));
     const data = stored();
     const tc = data.testCases.find((t) => t.caseId === 'TC-CART-004')!;
     expect(tc).toEqual(before);
     expect(data.executions.filter((e) => e.testCaseId === tc.id).map((e) => e.status)).toEqual(['Passed']);
+    expect(screen.getByLabelText('Passed')).toBeChecked();
+
+    // Switching away and reopening keeps the saved status visibly selected (and reflects other cases too).
+    await user.click(screen.getByRole('button', { name: /TC-AUTH-003/ }));
+    expect(screen.getByLabelText('Failed')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /TC-PAY-003/ }));
+    expect(screen.getByLabelText('Blocked')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /TC-CART-004/ }));
+    expect(screen.getByLabelText('Passed')).toBeChecked();
   });
 
   it('raises a defect linked to a failed execution', async () => {
