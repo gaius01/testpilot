@@ -22,6 +22,7 @@ export function parseData(raw: string): AppData {
   if (isArr(parsed.testCases)) data.testCases = parsed.testCases;
   if (isArr(parsed.executions)) data.executions = parsed.executions;
   if (isArr(parsed.defects)) data.defects = parsed.defects;
+  if (isArr(parsed.prds)) data.prds = parsed.prds;
   data.projects = data.projects.map((p) => ({ ...p, modules: isArr(p.modules) ? p.modules : [] }));
   // Data saved before environments existed starts in the first environment.
   return normaliseData(data);

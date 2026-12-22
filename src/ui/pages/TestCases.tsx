@@ -155,6 +155,7 @@ function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCa
         <Detail label="Priority" value={<Badge value={tc.priority} />} />
         <Detail label="Test Type" value={tc.type} />
         <Detail label="Status" value={tc.status} />
+        <Detail label="PRD" value={data.prds.find((p) => p.id === tc.prdId)?.title} />
       </dl>
       <dl className="details stacked-details">
         <Detail label="Test Scenario" value={tc.scenario} />
@@ -183,6 +184,7 @@ export function CaseForm({ initial, onClose, onSaved }: { initial: Partial<TestC
   const { data, projectId, apply } = useStore();
   const modules = moduleList(data, projectId);
   const existingIds = data.testCases.filter((t) => t.projectId === projectId).map((t) => t.caseId);
+  const prds = data.prds.filter((p) => p.projectId === projectId);
   const [tc, setTc] = useState<Partial<TestCase>>(() => ({
     caseId: initial.caseId ?? (initial.module ? suggestCaseId(initial.module, existingIds) : ''),
     preconditions: '', testData: '', feature: '', scenario: '', steps: '', expectedResult: '',
@@ -236,6 +238,16 @@ export function CaseForm({ initial, onClose, onSaved }: { initial: Partial<TestC
         <Select label="Priority" value={tc.priority ?? ''} options={PRIORITIES} onChange={set('priority')} error={errors.priority} required />
         <Select label="Test Type" value={tc.type ?? ''} options={TEST_TYPES} onChange={set('type')} error={errors.type} required />
         <Select label="Status" value={tc.status ?? ''} options={CASE_STATUSES} onChange={set('status')} error={errors.status} required />
+        {prds.length > 0 && (
+          <Field label="PRD" error={errors.prdId} hint="The requirements this case tests">
+            {(id) => (
+              <select id={id} value={tc.prdId ?? ''} onChange={(e) => set('prdId')(e.target.value)}>
+                <option value="">None</option>
+                {prds.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+              </select>
+            )}
+          </Field>
+        )}
         <TextInput label="Test Scenario" value={tc.scenario ?? ''} onChange={set('scenario')} error={errors.scenario} required wide />
         <TextArea label="Preconditions" value={tc.preconditions ?? ''} onChange={set('preconditions')} rows={2} />
         <TextArea label="Test Steps" value={tc.steps ?? ''} onChange={set('steps')} error={errors.steps} required rows={5} placeholder={'1. …\n2. …'} />

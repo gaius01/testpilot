@@ -6,6 +6,7 @@ import type {
   Defect,
   Execution,
   ExecutionStatus,
+  Prd,
   Priority,
   Project,
   TestCase,
@@ -34,6 +35,35 @@ const project: Project = {
   stageHistory: [],
   createdAt: CREATED,
 };
+
+export const SAMPLE_PRD_ID = 'prd-promo-codes';
+
+const prds: Prd[] = [
+  {
+    id: SAMPLE_PRD_ID,
+    projectId: P,
+    title: 'Checkout – Promo codes',
+    ticketUrl: 'https://jira.example.com/browse/SHOP-120',
+    content: [
+      'Goal: let shoppers apply one promo code at checkout to get a discount.',
+      '',
+      'Requirements',
+      '1. The checkout page has a "Promo code" field and an "Apply" button above the order total.',
+      '2. A valid, active code applies its discount to the basket subtotal (before delivery). Percentage and fixed-amount codes are supported.',
+      '3. Only one code can be applied per order. Applying a second code replaces the first.',
+      '4. Codes are not case-sensitive and surrounding spaces are ignored.',
+      '5. An expired code shows "This code has expired" and no discount is applied.',
+      '6. An unknown code shows "This code is not valid" and no discount is applied.',
+      '7. A code with a minimum spend shows "Spend £X or more to use this code" when the subtotal is below it.',
+      '8. The applied code can be removed with "Remove"; the total goes back to the full price.',
+      '9. The discount is shown as its own line in the order summary and on the confirmation email.',
+      '',
+      'Out of scope: gift cards, loyalty points, automatic promotions.',
+    ].join('\n'),
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  },
+];
 
 type CaseRow = [
   caseId: string,
@@ -141,6 +171,7 @@ const testCases: TestCase[] = rows.map((r, i) => ({
   priority: r[8],
   type: r[9],
   status: r[10] ?? 'Ready',
+  ...(r[1] === 'Checkout' && r[2] === 'Promo Codes' ? { prdId: SAMPLE_PRD_ID } : {}),
   createdAt: CREATED,
   updatedAt: CREATED,
 }));
@@ -307,5 +338,6 @@ export function sampleData(): AppData {
     testCases,
     executions,
     defects,
+    prds,
   });
 }

@@ -5,13 +5,14 @@ import {
   isValid,
   validateDefect,
   validateExecution,
+  validatePrd,
   validateProject,
   validateTestCase,
   type ValidationErrors,
 } from '../domain/validation';
 import { RELEASED_MESSAGE, applyEnvironmentNames, envPosition, isReleased, releaseReadiness, resultsEnvId } from '../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../domain/types';
-import { DEFAULT_ENVIRONMENTS, type Remark, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
+import { DEFAULT_ENVIRONMENTS, type Remark, type AppData, type Defect, type Execution, type Prd, type Project, type TestCase } from '../domain/types';
 
 export type OpResult =
   | { ok: true; data: AppData; id: string }
@@ -92,6 +93,7 @@ export function deleteProject(data: AppData, projectId: string): AppData {
     testCases: keep(data.testCases),
     executions: keep(data.executions),
     defects: keep(data.defects),
+    prds: keep(data.prds),
   };
 }
 
@@ -153,6 +155,9 @@ export function saveTestCase(data: AppData, input: Partial<TestCase>): OpResult 
     return fail({ projectId: 'Select a project before adding test cases' });
   }
   const errors = validateTestCase(clean, data.testCases);
+  // '' unlinks; leaving the field out keeps the current link.
+  if ('prdId' in clean && !clean.prdId) clean.prdId = undefined;
+  else if (clean.prdId && !data.prds.some((p) => p.id === clean.prdId && p.projectId === clean.projectId)) errors.prdId = 'That PRD is not in this project';
   if (!isValid(errors)) return fail(errors);
 
   const ts = nowIso();
@@ -205,6 +210,36 @@ export function importTestCases(data: AppData, projectId: string, inputs: Partia
     next = r.data;
   }
   return { ok: true, id: projectId, data: next };
+}
+
+// -------------------------------------------------------------- PRDs
+
+/** Creates or updates a PRD (requirements document) in a project. */
+export function savePrd(data: AppData, input: Partial<Prd>): OpResult {
+  const clean = { ...trimStrings({ ...input, content: undefined }), content: (input.content ?? '').replace(/\r\n?/g, '\n').trim() };
+  if (!data.projects.some((p) => p.id === clean.projectId)) return fail({ projectId: 'Select a project first' });
+  const errors = validatePrd(clean, data.prds);
+  if (!isValid(errors)) return fail(errors);
+  const ts = nowIso();
+  if (clean.id) {
+    const existing = data.prds.find((p) => p.id === clean.id);
+    if (!existing) return fail({ id: 'PRD not found' });
+    if (existing.projectId !== clean.projectId) return fail({ projectId: 'A PRD cannot be moved to another project' });
+    const updated: Prd = { ...existing, title: clean.title!, ticketUrl: clean.ticketUrl ?? '', content: clean.content, updatedAt: ts };
+    return { ok: true, id: updated.id, data: { ...data, prds: data.prds.map((p) => (p.id === updated.id ? updated : p)) } };
+  }
+  const prd: Prd = { id: uid(), projectId: clean.projectId!, title: clean.title!, ticketUrl: clean.ticketUrl ?? '', content: clean.content, createdAt: ts, updatedAt: ts };
+  return { ok: true, id: prd.id, data: { ...data, prds: [...data.prds, prd] } };
+}
+
+/** Deletes a PRD. Test cases written for it are kept, without the link. */
+export function deletePrd(data: AppData, prdId: string): AppData {
+  const ts = nowIso();
+  return {
+    ...data,
+    prds: data.prds.filter((p) => p.id !== prdId),
+    testCases: data.testCases.map((t) => (t.prdId === prdId ? { ...t, prdId: undefined, updatedAt: ts } : t)),
+  };
 }
 
 /** Deletes the case and its execution history. Linked defects are kept but unlinked. */

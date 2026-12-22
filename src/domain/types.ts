@@ -127,6 +127,21 @@ export interface TestCase {
   priority: Priority;
   type: TestType;
   status: CaseStatus;
+  /** PRD the case was written from or generated for, if any. */
+  prdId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A product requirements document kept with a project: the scope test cases are written for. */
+export interface Prd {
+  id: string;
+  projectId: string;
+  title: string;
+  /** Link to the matching ticket or page in Jira, Trello, Confluence, Notion… (optional). */
+  ticketUrl: string;
+  /** The requirements text. */
+  content: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -186,6 +201,7 @@ export interface AppData {
   testCases: TestCase[];
   executions: Execution[];
   defects: Defect[];
+  prds: Prd[];
 }
 
 export const emptyData = (): AppData => ({
@@ -194,4 +210,5 @@ export const emptyData = (): AppData => ({
   testCases: [],
   executions: [],
   defects: [],
+  prds: [],
 });

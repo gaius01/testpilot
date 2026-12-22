@@ -30,7 +30,8 @@ export function normaliseData(data: AppData): AppData {
   const withEnv = <T extends { projectId: string; environmentId?: string }>(x: T): T =>
     x.environmentId ? x : { ...x, environmentId: fallback.get(x.projectId) ?? DEFAULT_ENVIRONMENTS[0].id };
   const defects = data.defects.map((d) => withEnv({ ...d, remarks: Array.isArray(d.remarks) ? d.remarks : [], ticketUrl: d.ticketUrl ?? '' }));
-  return { ...data, projects, executions: data.executions.map(withEnv), defects };
+  const prds = (Array.isArray(data.prds) ? data.prds : []).map((x) => ({ ...x, ticketUrl: x.ticketUrl ?? '', content: x.content ?? '' }));
+  return { ...data, projects, executions: data.executions.map(withEnv), defects, prds };
 }
 
 export const envById = (p: Project | undefined, id: string | undefined): Environment | undefined =>

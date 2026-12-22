@@ -3,7 +3,7 @@
 // deleted; in demo mode the same entries are produced here by diffing snapshots.
 import type { AppData, Project } from './types';
 
-export type ActivityEntity = 'project' | 'testCase' | 'execution' | 'defect';
+export type ActivityEntity = 'project' | 'testCase' | 'execution' | 'defect' | 'prd';
 export type ActivityAction = 'created' | 'updated' | 'deleted';
 
 export interface ActivityEntry {
@@ -23,6 +23,7 @@ export interface ActivityEntry {
 
 const COLLECTIONS: [keyof Omit<AppData, 'version'>, ActivityEntity][] = [
   ['projects', 'project'],
+  ['prds', 'prd'],
   ['testCases', 'testCase'],
   ['executions', 'execution'],
   ['defects', 'defect'],
@@ -35,6 +36,7 @@ function labelOf(entity: ActivityEntity, r: Rec, data: AppData): string {
   if (entity === 'project') return String(r.name ?? '');
   if (entity === 'testCase') return String(r.caseId ?? '');
   if (entity === 'defect') return String(r.bugId ?? '');
+  if (entity === 'prd') return String(r.title ?? '');
   return data.testCases.find((t) => t.id === r.testCaseId)?.caseId ?? String(r.testCaseId ?? '');
 }
 
@@ -91,11 +93,11 @@ const FIELD_LABELS: Record<string, string> = {
   status: 'Status', actualResult: 'Actual result', notes: 'Notes', tester: 'Tester', executedOn: 'Executed on',
   environmentId: 'Environment', evidence: 'Evidence', bugId: 'Bug ID', title: 'Title', stepsToReproduce: 'Steps to reproduce',
   severity: 'Severity', environment: 'Environment details', testCaseId: 'Linked test case', executionId: 'Linked run',
-  ticketUrl: 'Ticket link',
+  ticketUrl: 'Ticket link', content: 'Requirements text', prdId: 'PRD',
 };
 const HIDDEN = new Set(['id', 'projectId', 'createdAt', 'updatedAt', 'recordedAt', 'userId', 'stageHistory', 'currentEnvId', 'remarks']);
 
-const ENTITY_NAMES: Record<ActivityEntity, string> = { project: 'project', testCase: 'test case', execution: 'run', defect: 'defect' };
+const ENTITY_NAMES: Record<ActivityEntity, string> = { project: 'project', testCase: 'test case', execution: 'run', defect: 'defect', prd: 'PRD' };
 
 /** Turns an entry into readable sentences, resolving ids to names where it can. */
 export function describeEntry(entry: ActivityEntry, data: AppData): { title: string; details: string[] } {
@@ -108,6 +110,8 @@ export function describeEntry(entry: ActivityEntry, data: AppData): { title: str
   const text = (v: unknown, field?: string): string => {
     if (v === null || v === undefined || v === '') return '—';
     if (field === 'environmentId') return env(v);
+    if (field === 'prdId') return data.prds.find((p) => p.id === v)?.title ?? 'a deleted PRD';
+    if (field === 'content') return `${String(v).length.toLocaleString()} characters`;
     if (field === 'testCaseId') return data.testCases.find((t) => t.id === v)?.caseId ?? String(v);
     if (field === 'evidence') return (v as { name?: string }).name ?? 'file';
     if (field === 'environments' && Array.isArray(v)) return v.map((x: { name?: string }) => x.name).join(' → ');
@@ -122,6 +126,7 @@ export function describeEntry(entry: ActivityEntry, data: AppData): { title: str
       e.entity === 'execution' ? `Recorded a run of ${e.label}: ${text(c.status)} in ${env(c.environmentId)}`
       : e.entity === 'defect' ? `Raised ${e.label} (${text(c.severity)}) in ${env(c.environmentId)}: ${text(c.title)}`
       : e.entity === 'testCase' ? `Created test case ${e.label}: ${text(c.scenario)}`
+      : e.entity === 'prd' ? `Added PRD ${e.label}`
       : `Created project ${e.label}`;
     return { title, details: [] };
   }

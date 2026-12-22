@@ -14,6 +14,8 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 | Area | What you can do |
 |---|---|
+| **Project picker** | After signing in you land on a full-screen picker with a tile for every project (its stage, case and open-bug counts, QA engineer) and an **Add project** tile. **⊞ All projects** in the sidebar brings it back. |
+| **Requirements (PRDs)** | Keep each feature's PRD in its project, with a link to its ticket (Jira, Trello, Confluence…). Paste it or load it from a .txt, .md, .html or Word (.docx) file. Add test cases for a PRD any way you like: **write** them, **upload** a file, or (optionally) **generate** them with DeepSeek. Every case can be linked to its PRD, and each PRD lists its cases. |
 | **Projects** | Create, edit and delete test projects with descriptions and the **QA engineer** responsible (required; shown on every report and used as the default tester). Organise test cases by module/feature. See case counts per project and per module. |
 | **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
 | **Import & AI** | Create test cases from a CSV, Excel or JSON file, or paste the reply from an AI tool (ChatGPT, Claude, Gemini…). A built-in prompt and CSV template tell the AI exactly what to produce. A preview shows every row, flags problems, lets you remove rows, and imports into the current project or a brand-new one. Imported cases are ordinary test cases you can edit. |
@@ -41,6 +43,8 @@ VITE_SUPABASE_ANON_KEY=<publishable / anon key>   # public key; never the servic
 ```
 
 and apply the schema with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`. The migration in `supabase/migrations/` creates the tables, constraints, row level security policies and the private `evidence` storage bucket.
+
+**AI generation (optional).** Generating test cases with DeepSeek runs through the Supabase Edge Function in `supabase/functions/deepseek/`, which keeps each user's DeepSeek key on the server: deploy it with `npx supabase functions deploy deepseek`. Without it, everything else works, and you can still write or upload test cases.
 
 On first launch the app loads a realistic sample project (see below) so every screen has data to explore. Use **Reports → Data backup → Reset to sample data** to restore it at any time.
 
@@ -107,9 +111,17 @@ Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), step
 - **Production is not a test environment.** Moving to the last environment *releases* the project: the sidebar, every page and the reports show *Released to Production* with the date, who moved and approved it, and the sign-off summary. No new runs, retests or production defects are recorded after that; the dashboard and reports keep showing the last tested environment's results.
 - Environments already reached can be renamed but not removed; later ones can be added, removed or reordered in **Edit project**. At least two are needed: one or more to test in, then production last.
 
+## Requirements and AI generation
+
+**Requirements** in the sidebar lists the project's PRDs. Each PRD has a title, an optional ticket link and the requirements text. Test cases for a PRD can be written by hand, uploaded (CSV, Excel, JSON), or generated. Generating is optional, and all three link the cases to the PRD.
+
+**Generate with DeepSeek** sends **one request** containing **only that PRD** and the rules for the output: stay strictly within the PRD's scope, cover each requirement and acceptance criterion, write no more than the number you ask for (up to 30), and use the project's modules. No other PRDs, tickets or earlier test cases are sent. You can add extra instructions that narrow the work (e.g. "only the refund flow"), and **See exactly what will be sent** shows the full request. When the reply arrives generation stops: the cases open in the import preview, where you remove any you don't want and add the rest (as *Draft* by default, or *Ready*). TestPilot numbers them itself, so IDs never clash.
+
+The **DeepSeek API key** is saved on the Requirements page and stored on the server, in a table only the Edge Function can read. The app only ever shows its last four characters. Saving a key doesn't call DeepSeek: the only DeepSeek call is the generation itself. Generation needs you to be signed in; demo mode explains this.
+
 ## Activity log (read-only)
 
-**Activity log** in the sidebar lists everything that happened, newest first, grouped by day with the time and who did it: projects created or edited, test cases created/edited/deleted, runs recorded, defects raised, status changes, remarks, retests and environment moves, with each changed field shown as *old → new*. Defects and test cases also show their own **History**.
+**Activity log** in the sidebar lists everything that happened, newest first, grouped by day with the time and who did it: projects created or edited, PRDs added or changed, test cases created/edited/deleted, runs recorded, defects raised, status changes, remarks, retests and environment moves, with each changed field shown as *old → new*. Defects and test cases also show their own **History**.
 
 When signed in, entries are written by a **database trigger** with the server's time and the signed-in user's email, so the app can't skip or alter them. Nobody can edit, delete or truncate the log (only deleting the whole account removes it). In demo mode the log is kept in the browser.
 
@@ -154,6 +166,7 @@ src/
     environments.ts    Release environments: readiness/blockers, editing the list, legacy data
     activity.ts        Activity log entries, readable descriptions, environment time frames
     report.ts          Report model shared by every export
+    generation.ts      The single DeepSeek request for a PRD (PRD-only scope)
     importCases.ts     Import parsing, column matching, preview validation, AI prompt and template
     ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
   store/
@@ -165,6 +178,8 @@ src/
     htmlReport.ts      Self-contained HTML report
     bugReport.ts       Styled bug report document (print to PDF / download)
     importFile.ts      Reads CSV, JSON and Excel uploads
+    prdFile.ts         Reads PRD files (text, Markdown, HTML, Word)
+    ai.ts              Calls the deepseek Edge Function
     supabase.ts        Supabase client (only when configured)
   data/sample.ts       ShopEase sample project
   ui/
@@ -172,10 +187,12 @@ src/
     store.tsx          React context: applies operations, persists or syncs, notifications
     App.tsx            Layout, navigation, project form
     components.tsx     Form fields, modal, badges, evidence upload
-    pages/             Overview, TestCases, Execution, Defects, Reports
+    ProjectPicker.tsx  Full-screen project picker shown after sign-in
+    pages/             Overview, Requirements, TestCases, Execution, Defects, Reports, Activity
 tests/                 Vitest + Testing Library
 scripts/               Sample output generator
 supabase/migrations/   Database schema, constraints, row level security, storage bucket
+supabase/functions/    deepseek: stores the DeepSeek key, makes the one generation call
 ```
 
 **Design decisions**
@@ -184,15 +201,17 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 - **Runs are kept separate from test cases.** The test case is the specification and each execution is an immutable-by-default record of one run. Execution history and retest tracking come from this design without extra work.
 - **One state model, two storage back ends.** The UI always works on one in-memory snapshot using the same validated operations. In demo mode the snapshot is saved to `localStorage`. When signed in, each change is compared with the last state the server confirmed, and only the changed rows are sent: deletes first, then saves with parents before children. If a save fails, the app reloads the server's data and tells the user.
 - **Security in the database, not the browser.** Every row has an owner, and row level security policies limit each user to their own rows and evidence folder. The database also enforces the core QA rules (allowed statuses, unique Test Case and Bug IDs per project, Failed/Blocked runs need an actual result, Blocked runs need a reason). The browser key is the public publishable key.
-- **Small dependency footprint.** The only runtime dependencies are React and ExcelJS. ExcelJS is code-split and loads only when an export is requested.
+- **Small dependency footprint.** The runtime dependencies are React, Supabase, ExcelJS and JSZip. ExcelJS and JSZip are code-split and load only when an export, an Excel import or a Word PRD needs them.
 
 ## Automated tests
 
-`npm test` runs **145 tests** in 12 suites:
+`npm test` runs **168 tests** in 14 suites:
 
 | Suite | Covers |
 |---|---|
 | `environments.test.ts` | Default and custom environments, rename/remove rules, legacy data, server columns, blockers, moving, fresh results per environment, retest-and-close |
+| `prds.test.ts` | PRD validation and ticket links, linking cases, delete keeps cases, server sync order, activity entries, the generation prompt holds only the PRD, Word/HTML reading, the DeepSeek function (sign-in, key never returned, exactly one call, error messages) |
+| `picker.test.tsx` | Project tiles, opening a project, adding one from the picker, returning via All projects |
 | `activity.test.ts` | Activity entries (created/updated/deleted, only changed fields), readable descriptions of runs, retests and moves, server rows, paging, time frames |
 | `import.test.ts` | CSV/TSV/JSON/AI-reply parsing, loose headings, value normalising, ID generation and duplicates, all-or-nothing import, Excel export → import round trip |
 | `bugReport.test.ts` | Bug report content, HTML escaping, embedded image evidence, one page per defect |
@@ -203,7 +222,7 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 | `persistence.test.ts` | Round-trip, first launch, corrupt-data recovery, missing collections, full storage |
 | `exports.test.ts` | Writes the Excel files and reads them back to check sheet names, **exact column headings**, row counts, status counts and specific values. HTML report status sections, empty project, escaping |
 | `remote.test.ts` | Database row mapping round-trips for all sample data, change diffing (only changed rows are sent), cascade/unlink diffs, delete-then-save ordering, evidence clean-up, loading |
-| `ui.test.tsx` | Dashboard figures and filters, empty states, test case validation and duplicate ID in the form, edit flow, execution status validation, Failed run → raise linked defect workflow, defect filters, reports page |
+| `ui.test.tsx` | Requirements: add a PRD, generate → review → add linked Draft cases, write or upload cases for a PRD; dashboard figures and filters, empty states, test case validation and duplicate ID in the form, edit flow, execution status validation, Failed run → raise linked defect workflow, defect filters, reports page |
 
 ## Scope
 

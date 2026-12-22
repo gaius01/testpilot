@@ -415,3 +415,93 @@ describe('Defects per environment', () => {
     expect(screen.getByText('BUG-DEV')).toBeInTheDocument();
   });
 });
+
+describe('Requirements and DeepSeek generation', () => {
+  beforeEach(() => localStorage.clear());
+
+  const fakeAi = (reply: string) => {
+    const prompts: string[] = [];
+    let hasKey = true;
+    const ai = {
+      status: async () => ({ hasKey, hint: hasKey ? 'sk-…wxyz' : '' }),
+      saveKey: async () => { hasKey = true; return { hasKey, hint: 'sk-…wxyz' }; },
+      removeKey: async () => { hasKey = false; return { hasKey, hint: '' }; },
+      generate: async (prompt: string) => { prompts.push(prompt); return { content: reply, finishReason: 'stop', model: 'deepseek-chat', usage: { promptTokens: 1, completionTokens: 1 } }; },
+    };
+    return { ai, prompts };
+  };
+
+  it('adds a PRD with a ticket link, generates cases for it and adds them linked as Draft', async () => {
+    const reply = JSON.stringify({ testCases: [
+      { 'Test Case ID': 'TC-CHK-001', Module: 'Checkout', Feature: 'Gift wrap', 'Test Scenario': 'Add gift wrap', 'Test Steps': '1. Tick "Gift wrap"', 'Expected Result': '£2.50 is added', Priority: 'High', 'Test Type': 'Functional', Status: 'Draft' },
+      { Module: 'Checkout', Feature: 'Gift wrap', 'Test Scenario': 'Remove gift wrap', 'Test Steps': '1. Untick "Gift wrap"', 'Expected Result': 'Charge removed', Priority: 'Medium', 'Test Type': 'Negative', Status: 'Draft' },
+    ] });
+    const { ai, prompts } = fakeAi(reply);
+    window.history.replaceState(null, '', '#/requirements');
+    const user = userEvent.setup();
+    render(<StoreProvider initialData={sampleData()} ai={ai}><App /></StoreProvider>);
+
+    expect(await screen.findByText('sk-…wxyz')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '+ Add PRD' }));
+    const form = screen.getByRole('dialog', { name: 'Add PRD' });
+    await user.type(within(form).getByLabelText(/Title/), 'Checkout – Gift wrap');
+    await user.type(within(form).getByLabelText(/Ticket link/), 'https://jira.example.com/browse/SHOP-200');
+    await user.type(within(form).getByLabelText(/Requirements text/), 'Shoppers can add gift wrap for £2.50.');
+    await user.click(within(form).getByRole('button', { name: 'Add PRD' }));
+    const row = screen.getByRole('button', { name: 'Checkout – Gift wrap' }).closest('tr')!;
+    expect(within(row).getByRole('link', { name: /SHOP-200/ })).toHaveAttribute('href', 'https://jira.example.com/browse/SHOP-200');
+
+    await user.click(within(row).getByRole('button', { name: /Generate/ }));
+    const dialog = screen.getByRole('dialog', { name: /Generate test cases/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Generate with DeepSeek' }));
+    const review = await screen.findByRole('dialog', { name: /Review/ });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('Shoppers can add gift wrap for £2.50.');
+    expect(prompts[0]).not.toContain('Only one code can be applied per order');
+    // The AI's ID clashed with an existing case: TestPilot numbers them itself.
+    expect(within(review).queryByRole('radiogroup')).not.toBeInTheDocument();
+    await user.click(within(review).getByRole('button', { name: 'Add 2 test cases' }));
+
+    const data = stored();
+    const prd = data.prds.find((p) => p.title === 'Checkout – Gift wrap')!;
+    const added = data.testCases.filter((t) => t.prdId === prd.id);
+    expect(added.map((t) => t.scenario)).toEqual(['Add gift wrap', 'Remove gift wrap']);
+    expect(added.every((t) => t.status === 'Draft' && t.caseId !== 'TC-CHK-001')).toBe(true);
+    // The PRD view lists them.
+    expect(screen.getByRole('dialog', { name: 'Checkout – Gift wrap' })).toHaveTextContent('Test cases for this PRD (2)');
+  });
+
+  it('explains that generation needs sign-in in browser-only mode', async () => {
+    renderApp(sampleData(), 'requirements');
+    expect(screen.getByText(/needs you to be signed in/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Generate/ }));
+    expect(screen.getByRole('button', { name: 'Generate with DeepSeek' })).toBeDisabled();
+  });
+
+  it('generating is optional: cases can be written or uploaded for a PRD too', async () => {
+    const user = renderApp(sampleData(), 'requirements');
+    const row = screen.getByRole('button', { name: 'Checkout – Promo codes' }).closest('tr')!;
+
+    await user.click(within(row).getByRole('button', { name: /Write/ }));
+    const form = screen.getByRole('dialog', { name: 'New test case' });
+    expect(within(form).getByLabelText('PRD')).toHaveValue('prd-promo-codes');
+    await user.type(within(form).getByLabelText(/Module/), 'Checkout');
+    await user.type(within(form).getByLabelText(/Test Case ID/), 'TC-CHK-100');
+    await user.type(within(form).getByLabelText(/Feature/), 'Promo Codes');
+    await user.type(within(form).getByLabelText(/Test Scenario/), 'Code is not case-sensitive');
+    await user.type(within(form).getByLabelText(/Test Steps/), '1. Enter save10');
+    await user.type(within(form).getByLabelText(/Expected Result/), 'SAVE10 discount applied');
+    await user.click(within(form).getByRole('button', { name: 'Create test case' }));
+    expect(screen.getByRole('dialog', { name: 'Checkout – Promo codes' })).toHaveTextContent('Test cases for this PRD (3)');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    await user.click(within(row).getByRole('button', { name: /Upload/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Import test cases' });
+    await user.type(within(dialog).getByLabelText('Paste test cases'), 'Module,Test Scenario,Test Steps,Expected Result\nCheckout,Remove a code,1. Click Remove,Full price shown');
+    await user.click(within(dialog).getByRole('button', { name: 'Read pasted text' }));
+    await user.click(screen.getByRole('button', { name: 'Import 1 test case' }));
+    const linked = stored().testCases.filter((t) => t.prdId === 'prd-promo-codes').map((t) => t.scenario);
+    expect(linked).toEqual(expect.arrayContaining(['Code is not case-sensitive', 'Remove a code']));
+    expect(linked).toHaveLength(4);
+  });
+});

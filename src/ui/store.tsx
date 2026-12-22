@@ -7,6 +7,7 @@ import { loadData, parseData, saveData } from '../store/persistence';
 import { diffActivity, type ActivityEntry } from '../domain/activity';
 import { resultsEnvId, testedEnvironments } from '../domain/environments';
 import { describeError, type RemoteBackend } from '../store/remote';
+import { aiClient, type AiClient } from '../services/ai';
 
 /** Who the data belongs to. Without an account the app runs purely in this browser. */
 export type Account =
@@ -35,6 +36,8 @@ interface StoreValue {
   saving: boolean;
   /** Signed-in mode: upload evidence to storage. Undefined in browser-only mode. */
   uploadEvidence?: (file: File) => Promise<Attachment>;
+  /** Signed-in mode: DeepSeek generation through the server, which keeps the key. */
+  ai?: AiClient;
   /** Open an evidence file (data URL, or a signed link for stored files). */
   openEvidence: (a: Attachment) => void;
   /** An embeddable source for image evidence (data URL), or undefined if it can't be fetched. */
@@ -88,8 +91,9 @@ function initialState(): { data: AppData; warning?: string } {
   return { data: loaded.data, warning: loaded.error };
 }
 
-export function StoreProvider({ children, initialData, account }: { children: ReactNode; initialData?: AppData; account?: Account }) {
+export function StoreProvider({ children, initialData, account, ai: aiOverride }: { children: ReactNode; initialData?: AppData; account?: Account; ai?: AiClient }) {
   const cloud = account?.kind === 'cloud' ? account : undefined;
+  const ai = useMemo(() => aiOverride ?? (cloud ? aiClient(cloud.backend) : undefined), [aiOverride, cloud]);
   const init = useRef(initialData ? { data: initialData } : initialState());
   const [data, setData] = useState<AppData>(init.current.data);
   const [projectId, setProjectIdState] = useState<string>(() => {
@@ -319,6 +323,7 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       account,
       saving: pending > 0,
       uploadEvidence: cloud ? (f: File) => cloud.backend.uploadEvidence(f) : undefined,
+      ai,
       openEvidence,
       evidenceImage,
       viewEnvId,
@@ -330,7 +335,7 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       notify,
       dismiss,
     }),
-    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, viewEnvId, setViewEnvId, viewingPast, loadActivity, activityVersion, toasts, notify, dismiss],
+    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, ai, openEvidence, evidenceImage, viewEnvId, setViewEnvId, viewingPast, loadActivity, activityVersion, toasts, notify, dismiss],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

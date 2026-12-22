@@ -8,14 +8,17 @@ import { Execution } from './pages/Execution';
 import { Defects } from './pages/Defects';
 import { Reports } from './pages/Reports';
 import { Activity } from './pages/Activity';
+import { Requirements } from './pages/Requirements';
 import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 import { DEFAULT_ENVIRONMENTS } from '../domain/types';
 import { envName, envPosition, isReleased } from '../domain/environments';
 import { EnvSwitcher, StageSteps } from './Pipeline';
+import { ProjectPicker } from './ProjectPicker';
 
 export const PAGES = [
   { key: 'overview', label: 'Overview', icon: '▦' },
+  { key: 'requirements', label: 'Requirements', icon: '▤' },
   { key: 'cases', label: 'Test Cases', icon: '☰' },
   { key: 'execution', label: 'Test Execution', icon: '▶' },
   { key: 'defects', label: 'Defects', icon: '✱' },
@@ -42,6 +45,8 @@ export function App() {
   const [focus, setFocus] = useState<NavTarget | null>(null);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  // After signing in, start on the project picker (like choosing a profile).
+  const [picking, setPicking] = useState(() => !!account);
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash());
@@ -69,7 +74,29 @@ export function App() {
     : page === 'execution' ? <Execution navigate={navigate} focus={focus?.page === 'execution' ? focus : null} />
     : page === 'defects' ? <Defects navigate={navigate} focus={focus?.page === 'defects' ? focus : null} />
     : page === 'activity' ? <Activity />
+    : page === 'requirements' ? <Requirements navigate={navigate} />
     : <Reports />;
+
+  const modals = (
+    <>
+      {creating && <ProjectForm onClose={() => setCreating(false)} onSaved={() => { setPicking(false); navigate({ page: 'overview' }); }} onImport={() => { setCreating(false); setImporting(true); }} />}
+      {importing && <ImportCases startNew onClose={() => setImporting(false)} onDone={() => { setPicking(false); navigate({ page: 'cases' }); }} />}
+      <div className="toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>{t.text}</div>
+        ))}
+      </div>
+    </>
+  );
+
+  if (picking) {
+    return (
+      <>
+        <ProjectPicker onOpen={() => { setPicking(false); navigate({ page: 'overview' }); }} onNew={() => setCreating(true)} onImport={() => setImporting(true)} />
+        {modals}
+      </>
+    );
+  }
 
   return (
     <div className="shell">
@@ -84,7 +111,10 @@ export function App() {
         </label>
         {project && <StageSteps project={project} compact />}
         <EnvSwitcher />
-        <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
+        <div className="sidebar-project-actions">
+          <button className="btn ghost small" onClick={() => setPicking(true)}>⊞ All projects</button>
+          <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
+        </div>
         <nav aria-label="Main">
           {PAGES.map((p) => (
             <a key={p.key} href={`#/${p.key}`} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => setFocus(null)}>
@@ -95,13 +125,7 @@ export function App() {
         <AccountBox account={account} saving={saving} />
       </aside>
       <main className="content">{body}</main>
-      {creating && <ProjectForm onClose={() => setCreating(false)} onImport={() => { setCreating(false); setImporting(true); }} />}
-      {importing && <ImportCases startNew onClose={() => setImporting(false)} onDone={() => navigate({ page: 'cases' })} />}
-      <div className="toasts" aria-live="polite">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)}>{t.text}</div>
-        ))}
-      </div>
+      {modals}
     </div>
   );
 }
@@ -126,7 +150,7 @@ function AccountBox({ account, saving }: { account: ReturnType<typeof useStore>[
   );
 }
 
-export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void; editId?: string; onImport?: () => void }) {
+export function ProjectForm({ onClose, editId, onImport, onSaved }: { onClose: () => void; editId?: string; onImport?: () => void; onSaved?: (id: string) => void }) {
   const { data, apply, setProjectId } = useStore();
   const existing = data.projects.find((p) => p.id === editId);
   const [name, setName] = useState(existing?.name ?? '');
@@ -145,6 +169,7 @@ export function ProjectForm({ onClose, editId, onImport }: { onClose: () => void
     if (r.errors) return setErrors(r.errors);
     if (!existing && r.id) setProjectId(r.id);
     onClose();
+    if (r.id) onSaved?.(r.id);
   };
 
   return (

@@ -24,7 +24,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .logo { display: inline-block; transform: rotate(-30deg); }
 .project-picker { display: grid; gap: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 0 4px; }
 .project-picker select { width: 100%; min-width: 0; background: #fff; color: var(--text); border-radius: 6px; border: 0; padding: 7px 8px; font-size: 13px; text-transform: none; letter-spacing: 0; }
-.sidebar .new-project { color: #dbe5f1; border-color: rgba(255,255,255,.25); align-self: flex-start; margin: 0 4px 8px; }
+.sidebar-project-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 4px 8px; }
+.sidebar-project-actions .btn { color: #dbe5f1; border-color: rgba(255,255,255,.25); }
 .sidebar nav { display: grid; gap: 2px; }
 .sidebar nav a { color: #dbe5f1; text-decoration: none; padding: 9px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; }
 .sidebar nav a:hover { background: rgba(255,255,255,.08); }
@@ -313,3 +314,83 @@ input, select, textarea { font: inherit; color: inherit; }
 .env-switch { display: grid; gap: 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: rgba(255,255,255,.7); margin: -4px 0 6px; }
 .env-switch select { padding: 5px 7px; border-radius: 6px; border: 0; text-transform: none; letter-spacing: 0; font-size: 13px; }
 .callout.past { background: #fffbeb; border: 1px solid #fde68a; margin: 0 0 14px; }
+
+/* ---------------------------------------------------------------- Requirements (PRDs) */
+.ai-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 8px; background: #f9fafb; }
+.ai-panel .inline-form { margin-top: 0; max-width: none; flex-wrap: wrap; }
+.ai-panel .inline-form input { width: 260px; }
+.ai-panel .form-error { flex-basis: 100%; margin: 0; }
+.prd-text { white-space: pre-wrap; max-height: 45vh; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: #f9fafb; font-size: 13.5px; line-height: 1.5; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.file-btn { display: inline-flex; cursor: pointer; }
+.add-cases { display: inline-flex; gap: 6px; margin-right: 6px; }
+
+/* ---------------------------------------------------------------- project picker */
+.picker-screen {
+  min-height: 100vh; display: flex; flex-direction: column; color: #e5edf7;
+  background:
+    radial-gradient(1100px 600px at 15% -10%, rgba(37, 99, 235, .35), transparent 60%),
+    radial-gradient(900px 600px at 110% 110%, rgba(124, 58, 237, .30), transparent 60%),
+    #0b1220;
+}
+.picker-top { display: flex; align-items: center; justify-content: space-between; padding: 22px 40px; }
+.picker-brand { font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+.picker-brand .logo { color: #60a5fa; margin-right: 4px; }
+.picker-account { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+.muted-light { color: #94a3b8; }
+.picker-link { background: none; border: 0; padding: 0; color: #93c5fd; font: inherit; }
+.picker-link:hover { color: #fff; text-decoration: underline; }
+.picker-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 32px 80px; }
+.picker-title {
+  font-size: clamp(28px, 4.2vw, 48px); font-weight: 600; letter-spacing: -.02em; margin: 0 0 42px; text-align: center;
+  color: #fff; animation: picker-in .5s ease both;
+}
+.picker-grid {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 30px 34px; max-width: 1120px;
+}
+.picker-grid > li { animation: picker-in .45s cubic-bezier(.2, .7, .2, 1) both; }
+.picker-tile {
+  width: 168px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0;
+  background: none; border: 0; color: inherit; text-align: center; outline: none;
+}
+.picker-avatar {
+  position: relative; width: 158px; height: 158px; border-radius: 18px; display: grid; place-items: center;
+  font-size: 52px; font-weight: 800; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, .25);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .25);
+  outline: 3px solid transparent; outline-offset: 4px;
+  transition: transform .22s cubic-bezier(.2, .7, .2, 1), outline-color .2s, box-shadow .22s;
+}
+.picker-avatar::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .28), transparent 45%);
+}
+.picker-stage {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap;
+  font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; text-shadow: none;
+  padding: 3px 9px; border-radius: 999px; background: rgba(11, 18, 32, .55); color: #e2e8f0; backdrop-filter: blur(4px);
+}
+.picker-stage.released { background: rgba(16, 185, 129, .9); color: #fff; }
+.picker-name { margin-top: 8px; font-size: 15px; font-weight: 600; color: #cbd5e1; line-height: 1.3; transition: color .2s; }
+.picker-meta { font-size: 12px; color: #7c8aa0; line-height: 1.3; }
+.picker-tile:hover .picker-avatar, .picker-tile:focus-visible .picker-avatar {
+  transform: translateY(-6px) scale(1.05); outline-color: #fff; box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+}
+.picker-tile:hover .picker-name, .picker-tile:focus-visible .picker-name { color: #fff; }
+.picker-add .picker-avatar {
+  background: rgba(255, 255, 255, .04); border: 2px dashed rgba(148, 163, 184, .45); box-shadow: none;
+  font-size: 64px; font-weight: 300; color: #94a3b8; text-shadow: none;
+}
+.picker-add .picker-avatar::after { display: none; }
+.picker-add:hover .picker-avatar, .picker-add:focus-visible .picker-avatar { background: rgba(255, 255, 255, .1); color: #fff; border-color: #fff; outline-color: transparent; }
+.picker-import { margin-top: 40px; font-size: 13.5px; animation: picker-in .5s .3s ease both; }
+@keyframes picker-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .picker-title, .picker-grid > li, .picker-import { animation: none; }
+  .picker-avatar { transition: none; }
+}
+@media (max-width: 600px) {
+  .picker-top { padding: 16px 20px; }
+  .picker-grid { gap: 22px; }
+  .picker-tile { width: 128px; }
+  .picker-avatar { width: 120px; height: 120px; font-size: 40px; }
+}

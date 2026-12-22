@@ -68,7 +68,8 @@ describe('environments on a project', () => {
 
   it('syncs the environment columns to the server', () => {
     const d = sampleData();
-    const [projects, , executions, defects] = TABLES;
+    const spec = (t: string) => TABLES.find((x) => x.table === t)!;
+    const [projects, executions, defects] = [spec('projects'), spec('executions'), spec('defects')];
     expect(toRow(projects, d.projects[0] as never, 'u')).toMatchObject({ current_env_id: 'env-dev', stage_history: [], environments: d.projects[0].environments });
     expect(toRow(executions, d.executions[0] as never, 'u')).toMatchObject({ environment_id: 'env-dev' });
     expect(toRow(defects, d.defects[0] as never, 'u')).toMatchObject({ environment_id: 'env-dev' });

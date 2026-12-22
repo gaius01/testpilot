@@ -10,7 +10,7 @@ import { entryFromRow, type ActivityEntry } from '../domain/activity';
 
 type Row = Record<string, unknown>;
 type AnyRecord = Record<string, unknown>;
-type Collection = 'projects' | 'testCases' | 'executions' | 'defects';
+type Collection = 'projects' | 'prds' | 'testCases' | 'executions' | 'defects';
 
 interface TableSpec {
   table: string;
@@ -31,10 +31,17 @@ export const TABLES: TableSpec[] = [
     timestamps: ['createdAt'],
   },
   {
+    table: 'prds',
+    key: 'prds',
+    fields: ['id', 'projectId', 'title', 'ticketUrl', 'content', 'createdAt', 'updatedAt'],
+    optional: [],
+    timestamps: ['createdAt', 'updatedAt'],
+  },
+  {
     table: 'test_cases',
     key: 'testCases',
-    fields: ['id', 'projectId', 'caseId', 'module', 'feature', 'scenario', 'preconditions', 'steps', 'testData', 'expectedResult', 'priority', 'type', 'status', 'createdAt', 'updatedAt'],
-    optional: [],
+    fields: ['id', 'projectId', 'caseId', 'module', 'feature', 'scenario', 'preconditions', 'steps', 'testData', 'expectedResult', 'priority', 'type', 'status', 'prdId', 'createdAt', 'updatedAt'],
+    optional: ['prdId'],
     timestamps: ['createdAt', 'updatedAt'],
   },
   {
@@ -199,6 +206,24 @@ export class RemoteBackend {
     const { data, error } = await query;
     if (error) throw error;
     return (data as Record<string, unknown>[]).map(entryFromRow);
+  }
+
+  /** Calls the "deepseek" Edge Function, which holds the user's key on the server. */
+  async ai<T>(body: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.client.functions.invoke('deepseek', { body });
+    if (error) {
+      // The function answers errors as { error: "readable message" }.
+      const ctx = (error as { context?: Response }).context;
+      let message = '';
+      try {
+        message = ctx && typeof ctx.json === 'function' ? String(((await ctx.json()) as { error?: string }).error ?? '') : '';
+      } catch {
+        /* not JSON */
+      }
+      if (!message && /Failed to send|Failed to fetch/i.test(error.message)) message = 'AI generation is not available yet: its server function has not been set up';
+      throw new Error(message || error.message);
+    }
+    return data as T;
   }
 
   /** Short-lived link to a private evidence file. */

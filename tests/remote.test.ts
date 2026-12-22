@@ -78,7 +78,7 @@ describe('diffData', () => {
   it('sends everything for a first upload and nothing when unchanged', () => {
     const data = sampleData();
     const first = diffData(emptyData(), data, USER);
-    expect(first.map((c) => c.upserts.length)).toEqual([1, 25, 26, 7]);
+    expect(first.map((c) => c.upserts.length)).toEqual([1, 1, 25, 26, 7]);
     expect(diffData(data, data, USER).every((c) => !c.upserts.length && !c.deletes.length)).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe('diffData', () => {
     if (!r.ok) throw new Error('save failed');
     const changes = diffData(before, r.data, USER);
     expect(changes.map((c) => [c.table, c.upserts.length, c.deletes.length])).toEqual([
-      ['projects', 0, 0], ['test_cases', 0, 0], ['executions', 1, 0], ['defects', 0, 0],
+      ['projects', 0, 0], ['prds', 0, 0], ['test_cases', 0, 0], ['executions', 1, 0], ['defects', 0, 0],
     ]);
   });
 

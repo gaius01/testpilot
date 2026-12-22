@@ -8,6 +8,7 @@ import {
   type Attachment,
   type Defect,
   type Execution,
+  type Prd,
   type Project,
   type TestCase,
 } from './types';
@@ -156,6 +157,22 @@ export function validateLink(value: string | undefined): string | undefined {
 
 /** Only http(s) links are ever rendered as clickable. */
 export const safeLink = (value: string | undefined) => (value?.trim() && !validateLink(value) ? value.trim() : undefined);
+
+/** Longest PRD kept (characters): roughly 50 pages of text. */
+export const MAX_PRD_CHARS = 200_000;
+
+export function validatePrd(input: Partial<Prd>, existing: Prd[] = []): ValidationErrors {
+  const errors: ValidationErrors = {};
+  requireFields(input, [['title', 'Title'], ['content', 'Requirements text']], errors);
+  if (!errors.title && input.title!.trim().length > 200) errors.title = 'Keep the title under 200 characters';
+  if (!errors.title && existing.some((p) => p.id !== input.id && p.projectId === input.projectId && p.title.trim().toLowerCase() === input.title!.trim().toLowerCase())) {
+    errors.title = 'This project already has a PRD with this title';
+  }
+  if (!errors.content && input.content!.length > MAX_PRD_CHARS) errors.content = `The PRD is too long (${input.content!.length.toLocaleString()} characters). Keep it under ${MAX_PRD_CHARS.toLocaleString()}, or split it into several PRDs.`;
+  const link = validateLink(input.ticketUrl);
+  if (link) errors.ticketUrl = link;
+  return errors;
+}
 
 export function validateDefect(input: Partial<Defect>, allDefects: Defect[]): ValidationErrors {
   const errors: ValidationErrors = {};

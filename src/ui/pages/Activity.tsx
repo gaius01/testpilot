@@ -4,7 +4,7 @@ import { Empty, FilterSelect } from '../components';
 import { useStore } from '../store';
 
 const PAGE = 100;
-const TYPES: Record<string, ActivityEntity> = { Projects: 'project', 'Test cases': 'testCase', Runs: 'execution', Defects: 'defect' };
+const TYPES: Record<string, ActivityEntity> = { Projects: 'project', 'Test cases': 'testCase', Runs: 'execution', Defects: 'defect', PRDs: 'prd' };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
