@@ -11,6 +11,7 @@ import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
 import { ReleasedBanner } from '../Pipeline';
+import { RecordHistory } from './Activity';
 import { envName, fixedAndRetested, resultsEnvId } from '../../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../../domain/types';
 
@@ -171,6 +172,7 @@ function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCa
       {defects.length === 0 ? <p className="muted">None.</p> : (
         <ul className="plain">{defects.map((d) => <li key={d.id}><button className="link" onClick={() => navigate({ page: 'defects', defectId: d.id })}>{d.bugId}</button> {d.title} <Badge value={d.status} /></li>)}</ul>
       )}
+      <RecordHistory recordId={tc.id} />
     </Modal>
   );
 }

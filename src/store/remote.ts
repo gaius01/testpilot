@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { emptyData, type AppData, type Attachment } from '../domain/types';
 import { uid } from '../domain/ids';
 import { normaliseData } from '../domain/environments';
+import { entryFromRow, type ActivityEntry } from '../domain/activity';
 
 type Row = Record<string, unknown>;
 type AnyRecord = Record<string, unknown>;
@@ -186,6 +187,18 @@ export class RemoteBackend {
     const { error } = await this.client.storage.from(EVIDENCE_BUCKET).upload(path, file, { contentType: type, upsert: false });
     if (error) throw error;
     return { name: file.name, type, size: file.size, path };
+  }
+
+  /** Read-only activity log written by the database, newest first. */
+  async activity(q: { projectId?: string; recordId?: string; beforeId?: string; limit?: number }): Promise<ActivityEntry[]> {
+    // Ordered by id: rows written in one save share a timestamp, but ids always increase.
+    let query = this.client.from('activity_log').select('*').order('id', { ascending: false }).limit(q.limit ?? 100);
+    if (q.projectId) query = query.eq('project_id', q.projectId);
+    if (q.recordId) query = query.eq('record_id', q.recordId);
+    if (q.beforeId) query = query.lt('id', q.beforeId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data as Record<string, unknown>[]).map(entryFromRow);
   }
 
   /** Short-lived link to a private evidence file. */

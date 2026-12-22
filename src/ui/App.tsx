@@ -7,6 +7,7 @@ import { TestCases } from './pages/TestCases';
 import { Execution } from './pages/Execution';
 import { Defects } from './pages/Defects';
 import { Reports } from './pages/Reports';
+import { Activity } from './pages/Activity';
 import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 import { DEFAULT_ENVIRONMENTS } from '../domain/types';
@@ -19,6 +20,7 @@ export const PAGES = [
   { key: 'execution', label: 'Test Execution', icon: '▶' },
   { key: 'defects', label: 'Defects', icon: '✱' },
   { key: 'reports', label: 'Reports', icon: '⇩' },
+  { key: 'activity', label: 'Activity log', icon: '⏱' },
 ] as const;
 export type PageKey = (typeof PAGES)[number]['key'];
 
@@ -66,6 +68,7 @@ export function App() {
     : page === 'cases' ? <TestCases navigate={navigate} focus={focus?.page === 'cases' ? focus : null} />
     : page === 'execution' ? <Execution navigate={navigate} focus={focus?.page === 'execution' ? focus : null} />
     : page === 'defects' ? <Defects navigate={navigate} focus={focus?.page === 'defects' ? focus : null} />
+    : page === 'activity' ? <Activity />
     : <Reports />;
 
   return (

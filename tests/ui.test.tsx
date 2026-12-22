@@ -272,12 +272,18 @@ describe('Release pipeline', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
     expect(within(dialog).getByText(/Add a sign-off summary/)).toBeInTheDocument();
     await user.type(summary, 'Developer deployed build 1.0.1');
-    await user.type(within(dialog).getByLabelText(/Approved by/), 'A. Mensah');
+    expect(within(dialog).getByLabelText(/Approved by \(QA engineer\)/)).toHaveValue('QA');
+    await user.type(within(dialog).getByLabelText(/Moved by \(developer\)/), 'A. Mensah');
     await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
 
     const p = stored().projects.find((x) => x.id === projectId)!;
     expect(p.currentEnvId).toBe('env-uat');
-    expect(p.stageHistory[0]).toMatchObject({ note: 'Developer deployed build 1.0.1', confirmedBy: 'A. Mensah' });
+    expect(p.stageHistory[0]).toMatchObject({ note: 'Developer deployed build 1.0.1', by: 'A. Mensah', confirmedBy: 'QA' });
+    // The timeline shows when Dev was entered and left, and who moved / approved it.
+    const timeline = document.querySelector<HTMLElement>('table.timeline')!;
+    expect(within(timeline).getByText('A. Mensah')).toBeInTheDocument();
+    expect(within(timeline).getAllByText('QA').length).toBeGreaterThan(0);
+    expect(within(timeline).getByText(/so far/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Move to Production →' })).toBeDisabled();
     expect(screen.getByText(/1 not executed yet/)).toBeInTheDocument();
   });
@@ -320,14 +326,34 @@ describe('Retesting a bug from the Defects page', () => {
     await user.click(screen.getByRole('button', { name: 'Move to UAT →' }));
     const move = screen.getByRole('dialog', { name: 'Move to UAT' });
     expect(within(move).getByLabelText(/Sign-off summary/)).toHaveValue('All 1 test case passed in Dev. Fixed and retested: BUG-001. No open defects.');
-    expect(within(move).getByLabelText(/Moved by/)).toHaveValue('QA');
+    expect(within(move).getByLabelText(/Approved by/)).toHaveValue('QA');
     await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
-    expect(within(move).getByText(/Enter who approved the move/)).toBeInTheDocument();
-    await user.type(within(move).getByLabelText(/Approved by/), 'Dev lead');
+    expect(within(move).getByText('Enter the developer who moved it')).toBeInTheDocument();
+    await user.type(within(move).getByLabelText(/Moved by/), 'Dev lead');
     await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
     expect(stored().projects[0].currentEnvId).toBe('env-uat');
 
     await user.click(screen.getByRole('link', { name: /Test Cases/ }));
     expect(screen.getByText('✓ Bug fixed: BUG-001')).toBeInTheDocument();
+  });
+});
+
+describe('Activity log', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('records changes with time and actor, read-only, and shows a record history', async () => {
+    const { data } = projectWithCase();
+    const user = renderApp(data, 'cases');
+    await user.click(screen.getByText('Valid credentials'));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.selectOptions(within(screen.getByRole('dialog')).getByLabelText(/Priority/), 'Low');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await user.click(screen.getByRole('link', { name: /Activity log/ }));
+    expect(screen.getByText(/Read-only/)).toBeInTheDocument();
+    expect(await screen.findByText('Updated test case TC-001')).toBeInTheDocument();
+    expect(screen.getByText('Priority: High → Low')).toBeInTheDocument();
+    expect(screen.getByText('This browser')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
   });
 });

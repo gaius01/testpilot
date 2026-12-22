@@ -11,6 +11,7 @@ import { useStore } from '../store';
 import { envName, fixedAndRetested, isReleased, resultsEnvId } from '../../domain/environments';
 import { RetestDialog } from '../Retest';
 import { DefectRemarks } from '../Remarks';
+import { RecordHistory } from './Activity';
 import { safeLink } from '../../domain/validation';
 import { ticketLabel } from '../../domain/tickets';
 import { ReadyBanner, ReleasedBanner } from '../Pipeline';
@@ -150,6 +151,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <Detail label="Raised / updated" value={`${viewing.createdAt.slice(0, 10)} / ${viewing.updatedAt.slice(0, 10)}`} />
           </dl>
           <DefectRemarks defect={viewing} />
+          <RecordHistory recordId={viewing.id} />
         </Modal>
       )}
       {retesting && <RetestDialog defect={retesting} onClose={() => { setViewId(retesting.id); setRetesting(null); }} />}

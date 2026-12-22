@@ -6,7 +6,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 **Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-135%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)
 
 ---
 
@@ -99,11 +99,18 @@ Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), step
 - New runs are always recorded in the current environment. The dashboard, Test Cases list and reports show the current environment's results; the Overview's *Results from* filter and every run history show earlier ones.
 - **Move to the next environment** is blocked until, in the current environment, every non-deprecated test case's latest run is **Passed**, and no defect anywhere in the project is open (anything other than Closed or Rejected). The panel lists exactly what is blocking.
 - Retesting: open a defect and click **Retest**. The result is recorded as a run of the linked case in the current environment; *Passed* closes the defect and *Failed* reopens it. A **remark signed with the retester's name is required**. Closed defects whose case then passed are tagged *Fixed & retested*, and the case shows *Bug fixed*. The Execution page also offers to close *Fixed* / *Ready for Retest* defects when their case passes.
-- Moving is a sign-off: it requires **Moved by**, **Approved by** (e.g. the developer) and a **sign-off summary** (pre-filled with what passed and which bugs were fixed). All three are kept in the project's history.
+- Moving is a sign-off: it requires **Moved by** (the developer who deployed it), **Approved by** (the QA engineer, pre-filled) and a **sign-off summary** (pre-filled with what passed and which bugs were fixed).
+- **Timeline:** the Release pipeline shows, for each environment, when the project entered and left it (date and time), how long it spent there, who moved and approved it, and the sign-off summary. Past moves can't be edited or undone; the database rejects any attempt to rewrite them.
 - Remarks: any defect can carry extra named remarks (e.g. an approval). They appear on the bug report.
 - Ticket links: a defect can link to its Jira, Trello, Linear or GitHub ticket. The link opens from the defect list, the defect and the bug report (Jira keys and GitHub issue numbers are shown as labels). Only http(s) links are accepted.
 - **Production is not a test environment.** Moving to the last environment *releases* the project: the sidebar, every page and the reports show *Released to Production* with the date, who moved and approved it, and the sign-off summary. No new runs, retests or production defects are recorded after that; the dashboard and reports keep showing the last tested environment's results.
 - Environments already reached can be renamed but not removed; later ones can be added, removed or reordered in **Edit project**. At least two are needed: one or more to test in, then production last.
+
+## Activity log (read-only)
+
+**Activity log** in the sidebar lists everything that happened, newest first, grouped by day with the time and who did it: projects created or edited, test cases created/edited/deleted, runs recorded, defects raised, status changes, remarks, retests and environment moves, with each changed field shown as *old → new*. Defects and test cases also show their own **History**.
+
+When signed in, entries are written by a **database trigger** with the server's time and the signed-in user's email, so the app can't skip or alter them. Nobody can edit, delete or truncate the log (only deleting the whole account removes it). In demo mode the log is kept in the browser.
 
 ## How results are calculated
 
@@ -144,6 +151,7 @@ src/
     metrics.ts         Latest-run resolution, summary metrics, per-module breakdown
     filters.ts         Dashboard/list filters and defect scoping
     environments.ts    Release environments: readiness/blockers, editing the list, legacy data
+    activity.ts        Activity log entries, readable descriptions, environment time frames
     report.ts          Report model shared by every export
     importCases.ts     Import parsing, column matching, preview validation, AI prompt and template
     ids.ts             ID generation and suggestions (TC-CHECKOUT-004, BUG-008)
@@ -179,11 +187,12 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 
 ## Automated tests
 
-`npm test` runs **135 tests** in 11 suites:
+`npm test` runs **144 tests** in 12 suites:
 
 | Suite | Covers |
 |---|---|
 | `environments.test.ts` | Default and custom environments, rename/remove rules, legacy data, server columns, blockers, moving, fresh results per environment, retest-and-close |
+| `activity.test.ts` | Activity entries (created/updated/deleted, only changed fields), readable descriptions of runs, retests and moves, server rows, paging, time frames |
 | `import.test.ts` | CSV/TSV/JSON/AI-reply parsing, loose headings, value normalising, ID generation and duplicates, all-or-nothing import, Excel export → import round trip |
 | `bugReport.test.ts` | Bug report content, HTML escaping, embedded image evidence, one page per defect |
 | `validation.test.ts` | Required fields, enum allow-lists, ID format and uniqueness, valid and invalid execution statuses, date rules, evidence size |

@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { arrivedAt, envName, envPosition, isReleased, releaseMove, releaseReadiness, signOffDraft } from '../domain/environments';
 import type { Project } from '../domain/types';
 import { moveToNextEnvironment } from '../store/operations';
+import { formatDateTime, formatDuration, stageTimeline } from '../domain/activity';
 import { Modal, TextArea, TextInput } from './components';
 import { useStore } from './store';
 
-const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Dev → UAT → Production steps, with the current one highlighted. */
 export function StageSteps({ project, compact }: { project: Project; compact?: boolean }) {
@@ -41,8 +41,8 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
           <h2>Release pipeline</h2>
           <p className="muted small">
             {final
-              ? <>In <b>{current.name}</b> since {fmt(arrivedAt(project))}. This is the final environment.</>
-              : <>Testing in <b>{current.name}</b> since {fmt(arrivedAt(project))}. When everything passes and the developer has deployed, move the project to <b>{next!.name}</b>.</>}
+              ? <>In <b>{current.name}</b> since {formatDateTime(arrivedAt(project))}. This is the final environment.</>
+              : <>Testing in <b>{current.name}</b> since {formatDateTime(arrivedAt(project))}. When everything passes and the developer has deployed, move the project to <b>{next!.name}</b>.</>}
           </p>
         </div>
         {!final && (
@@ -80,21 +80,38 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
         </div>
       )}
 
-      {project.stageHistory.length > 0 && (
-        <details className="stage-history">
-          <summary>History ({project.stageHistory.length} move{project.stageHistory.length > 1 ? 's' : ''})</summary>
-          <ul>
-            {[...project.stageHistory].reverse().map((m) => (
-              <li key={m.at}>
-                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · moved by {m.by}</>}{m.confirmedBy && <> · approved by {m.confirmedBy}</>}
-                {m.note && <div className="muted small sign-off">{m.note}</div>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <Timeline project={project} />
       {moving && next && <MoveDialog project={project} to={next.name} onClose={() => setMoving(false)} />}
     </section>
+  );
+}
+
+/** Time frame of each environment: entered, left, time spent, who moved and approved it. */
+function Timeline({ project }: { project: Project }) {
+  const spans = stageTimeline(project);
+  return (
+    <details className="stage-history" open={project.stageHistory.length > 0}>
+      <summary>Timeline ({project.stageHistory.length} move{project.stageHistory.length === 1 ? '' : 's'})</summary>
+      <div className="table-wrap">
+        <table className="table compact timeline">
+          <thead><tr><th>Environment</th><th>Entered</th><th>Left</th><th>Time spent</th><th>Moved by (developer)</th><th>Approved by (QA)</th><th>Sign-off summary</th></tr></thead>
+          <tbody>
+            {spans.map((x) => (
+              <tr key={x.envId} className={x.state}>
+                <td><b>{x.name}</b>{x.state === 'current' && <div className="muted small">current</div>}</td>
+                <td className="nowrap">{x.enteredAt ? formatDateTime(x.enteredAt) : '—'}</td>
+                <td className="nowrap">{x.leftAt ? formatDateTime(x.leftAt) : '—'}</td>
+                <td className="nowrap">{x.durationMs !== undefined ? <>{formatDuration(x.durationMs)}{x.state === 'current' && ' so far'}</> : '—'}</td>
+                <td>{x.movedBy || '—'}</td>
+                <td>{x.approvedBy || '—'}</td>
+                <td className="wrap sign-off">{x.note || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">🔒 Moves can't be edited or undone. Every change is also in the Activity log.</p>
+    </details>
   );
 }
 
@@ -103,10 +120,10 @@ function ReleaseNote({ project }: { project: Project }) {
   const m = releaseMove(project);
   return (
     <div className="pipeline-live">
-      <p>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {fmt(m.at)}</>}. No testing happens in production: the test cases and bugs below are as they were signed off.</p>
+      <p>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {formatDateTime(m.at)}</>}. No testing happens in production: the test cases and bugs below are as they were signed off.</p>
       {m && (
         <p className="muted small">
-          {m.by && <>Moved by <b>{m.by}</b></>}{m.confirmedBy && <> · approved by <b>{m.confirmedBy}</b></>}
+          {m.by && <>Moved by <b>{m.by}</b> (developer)</>}{m.confirmedBy && <> · approved by <b>{m.confirmedBy}</b> (QA)</>}
           {m.note && <span className="sign-off"><br />{m.note}</span>}
         </p>
       )}
@@ -122,7 +139,7 @@ export function ReleasedBanner() {
   return (
     <div className="callout pass ready-banner" role="status">
       <span>
-        <b>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {fmt(m.at)}</>}</b>
+        <b>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {formatDateTime(m.at)}</>}</b>
         {m?.confirmedBy && <> · approved by {m.confirmedBy}</>}. These test cases and bugs are live; no testing happens in production.
       </span>
     </div>
@@ -148,8 +165,9 @@ export function ReadyBanner() {
 
 export function MoveDialog({ project, to, onClose }: { project: Project; to: string; onClose: () => void }) {
   const { data, apply, account } = useStore();
-  const [by, setBy] = useState(project.qaEngineer || (account?.kind === 'cloud' ? account.email : ''));
-  const [confirmedBy, setConfirmedBy] = useState('');
+  // The developer deploys and moves the build; the QA engineer approves it.
+  const [by, setBy] = useState('');
+  const [confirmedBy, setConfirmedBy] = useState(project.qaEngineer || (account?.kind === 'cloud' ? account.email : ''));
   const [note, setNote] = useState(() => signOffDraft(data, project.id));
   const [error, setError] = useState<string>();
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -180,10 +198,10 @@ export function MoveDialog({ project, to, onClose }: { project: Project; to: str
       <p className="hint">Confirm with the developer that the build is deployed to {to} before you move.</p>
       {error && <div className="form-error" role="alert" style={{ whiteSpace: 'pre-line' }}>{error}</div>}
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextInput label="Moved by" value={by} onChange={setBy} error={errors.by} required />
-        <TextInput label="Approved by" value={confirmedBy} onChange={setConfirmedBy} error={errors.confirmedBy} required placeholder="Developer or lead who confirmed" />
+        <TextInput label="Moved by (developer)" value={by} onChange={setBy} error={errors.by} required placeholder="Developer who deployed it" />
+        <TextInput label="Approved by (QA engineer)" value={confirmedBy} onChange={setConfirmedBy} error={errors.confirmedBy} required />
         <TextArea label="Sign-off summary" value={note} onChange={setNote} error={errors.note} rows={4} required placeholder={`What was tested in ${from} and confirmed before moving to ${to}`} />
-        <p className="hint wide">Both names are saved with the summary in the project history: you are signing off this move.</p>
+        <p className="hint wide">Both names, the summary and the date and time are saved permanently in the timeline and the Activity log: this move can't be edited or undone.</p>
         <button type="submit" hidden />
       </form>
     </Modal>

@@ -112,6 +112,7 @@ export function addModule(data: AppData, projectId: string, module: string): OpR
 export function moveToNextEnvironment(
   data: AppData,
   projectId: string,
+  /** by: the developer who moved it; confirmedBy: the QA engineer who approved it. */
   details: { by?: string; confirmedBy?: string; note?: string } = {},
   now: Date = new Date(),
 ): OpResult {
@@ -122,8 +123,8 @@ export function moveToNextEnvironment(
   if (!next || !readiness.ready) return fail({ stage: readiness.blockers.join('\n') });
   // A move is a sign-off: someone must put their name to it and say what was confirmed.
   const errors: ValidationErrors = {};
-  if (!details.by?.trim()) errors.by = 'Enter who is moving the project';
-  if (!details.confirmedBy?.trim()) errors.confirmedBy = 'Enter who approved the move (e.g. the developer or lead)';
+  if (!details.by?.trim()) errors.by = 'Enter the developer who moved it';
+  if (!details.confirmedBy?.trim()) errors.confirmedBy = 'Enter the QA engineer approving the move';
   if (!details.note?.trim()) errors.note = 'Add a sign-off summary of what was tested and confirmed';
   if (!isValid(errors)) return fail(errors);
   const updated: Project = {

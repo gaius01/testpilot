@@ -4,6 +4,7 @@ import type { AppData, Attachment, Project } from '../domain/types';
 import type { ValidationErrors } from '../domain/validation';
 import type { OpResult } from '../store/operations';
 import { loadData, parseData, saveData } from '../store/persistence';
+import { diffActivity, type ActivityEntry } from '../domain/activity';
 import { describeError, type RemoteBackend } from '../store/remote';
 
 /** Who the data belongs to. Without an account the app runs purely in this browser. */
@@ -37,6 +38,10 @@ interface StoreValue {
   openEvidence: (a: Attachment) => void;
   /** An embeddable source for image evidence (data URL), or undefined if it can't be fetched. */
   evidenceImage: (a: Attachment) => Promise<string | undefined>;
+  /** Read-only activity log, newest first. For the next page pass the last entry's id as `beforeId`. */
+  loadActivity: (q: ActivityQuery) => Promise<ActivityEntry[]>;
+  /** Changes whenever new activity may have been logged, so open views can refresh. */
+  activityVersion: number;
   toasts: Toast[];
   notify: (text: string, kind?: Toast['kind']) => void;
   dismiss: (id: number) => void;
@@ -44,6 +49,28 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 const PROJECT_KEY = 'testpilot:currentProject';
+const ACTIVITY_KEY = 'testpilot:activity:v1';
+
+export interface ActivityQuery { projectId?: string; recordId?: string; beforeId?: string; limit?: number }
+
+function loadLocalActivity(): ActivityEntry[] {
+  try {
+    const raw = localStorage.getItem(ACTIVITY_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Newest first, filtered and paged the same way as the server query. */
+export function queryActivity(list: ActivityEntry[], q: ActivityQuery): ActivityEntry[] {
+  return list
+    .filter((e) => (!q.projectId || e.projectId === q.projectId) && (!q.recordId || e.recordId === q.recordId) && (!q.beforeId || Number(e.id) < Number(q.beforeId)))
+    // Ids only ever increase, so they order entries even when several share a timestamp.
+    .sort((a, b) => Number(b.id) - Number(a.id))
+    .slice(0, q.limit ?? 100);
+}
 
 function initialState(): { data: AppData; warning?: string } {
   const loaded = loadData();
@@ -84,6 +111,11 @@ export function StoreProvider({ children, initialData, account }: { children: Re
   const dataRef = useRef(data);
   dataRef.current = data;
 
+  // Browser-only/demo mode: the activity log lives in this browser, append-only.
+  const localActivity = useRef<ActivityEntry[] | null>(null);
+  const logged = useRef<AppData>(init.current.data);
+  const [activityVersion, setActivityVersion] = useState(0);
+
   // Signed-in mode: the last state the server confirmed, and a queue so saves run in order.
   const synced = useRef<AppData>(init.current.data);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -94,6 +126,21 @@ export function StoreProvider({ children, initialData, account }: { children: Re
     if (!cloud) {
       const err = saveData(data);
       if (err) notify(err, 'error');
+      if (data !== logged.current) {
+        localActivity.current ??= loadLocalActivity();
+        const seq = localActivity.current.length;
+        const added = diffActivity(logged.current, data, account?.kind === 'demo' ? 'Demo user' : 'This browser', new Date().toISOString(), (() => { let n = seq; return () => String(++n); })());
+        logged.current = data;
+        if (added.length) {
+          localActivity.current = [...localActivity.current, ...added];
+          try {
+            localStorage.setItem(ACTIVITY_KEY, JSON.stringify(localActivity.current));
+          } catch {
+            /* storage full: the log still holds this session */
+          }
+          setActivityVersion((v) => v + 1);
+        }
+      }
       return;
     }
     if (data === synced.current) return;
@@ -104,6 +151,7 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       try {
         await cloud.backend.push(synced.current, target);
         synced.current = target;
+        setActivityVersion((v) => v + 1);
       } catch (e) {
         notify(`Could not save to the server: ${describeError(e)}. Your latest saved data has been reloaded.`, 'error');
         try {
@@ -165,6 +213,15 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       } catch {
         return undefined;
       }
+    },
+    [cloud],
+  );
+
+  const loadActivity = useCallback(
+    async (q: ActivityQuery) => {
+      if (cloud) return cloud.backend.activity(q);
+      localActivity.current ??= loadLocalActivity();
+      return queryActivity(localActivity.current, q);
     },
     [cloud],
   );
@@ -243,11 +300,13 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       uploadEvidence: cloud ? (f: File) => cloud.backend.uploadEvidence(f) : undefined,
       openEvidence,
       evidenceImage,
+      loadActivity,
+      activityVersion,
       toasts,
       notify,
       dismiss,
     }),
-    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, toasts, notify, dismiss],
+    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, loadActivity, activityVersion, toasts, notify, dismiss],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
