@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { arrivedAt, envName, envPosition, isReleased, releaseMove, releaseReadiness, signOffDraft } from '../domain/environments';
+import { arrivedAt, envName, envPosition, isReleased, releaseMove, releaseReadiness, resultsEnvId, signOffDraft, testedEnvironments } from '../domain/environments';
 import type { Project } from '../domain/types';
 import { moveToNextEnvironment } from '../store/operations';
 import { formatDateTime, formatDuration, stageTimeline } from '../domain/activity';
@@ -83,6 +83,39 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
       <Timeline project={project} />
       {moving && next && <MoveDialog project={project} to={next.name} onClose={() => setMoving(false)} />}
     </section>
+  );
+}
+
+/** Sidebar switch: look back at an earlier environment's results across every page. */
+export function EnvSwitcher() {
+  const { project, viewEnvId, setViewEnvId } = useStore();
+  if (!project) return null;
+  const envs = testedEnvironments(project);
+  if (envs.length < 2) return null;
+  return (
+    <label className="env-switch">
+      <span>Viewing results from</span>
+      <select value={viewEnvId} onChange={(e) => setViewEnvId(e.target.value)} aria-label="Viewing results from">
+        {envs.map((e) => <option key={e.id} value={e.id}>{e.name}{e.id === resultsEnvId(project) ? (isReleased(project) ? ' (final)' : ' (current)') : ''}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Shown on pages while looking back at an earlier environment. */
+export function PastEnvBanner() {
+  const { project, viewEnvId, setViewEnvId, viewingPast } = useStore();
+  if (!project || !viewingPast) return null;
+  const span = stageTimeline(project).find((x) => x.envId === viewEnvId);
+  const back = resultsEnvId(project);
+  return (
+    <div className="callout past" role="status">
+      <span>
+        <b>Looking back at {envName(project, viewEnvId)}</b>
+        {span?.enteredAt && <> ({formatDateTime(span.enteredAt)}{span.leftAt ? ` – ${formatDateTime(span.leftAt)}` : ''})</>}. Read-only: these are the results and runs recorded there.
+      </span>
+      <button className="btn small" onClick={() => setViewEnvId(back)}>Back to {envName(project, back)}</button>
+    </div>
   );
 }
 

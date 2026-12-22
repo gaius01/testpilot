@@ -6,7 +6,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 **Live app: https://testpilot-two-liard.vercel.app/** (mirror: https://gaius01.github.io/testpilot/): create an account to save your work, or choose *Try the demo* to explore a sample project without signing up (demo changes stay in your browser).
 
-[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen)
+[![Test and deploy](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml/badge.svg)](https://github.com/gaius01/testpilot/actions/workflows/deploy.yml) ![React](https://img.shields.io/badge/React-18-blue) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue) ![Tests](https://img.shields.io/badge/tests-145%20passing-brightgreen)
 
 ---
 
@@ -96,7 +96,7 @@ Headings are matched loosely (`Steps`, `Expected`, `Title`, `ID` work too), step
 ## Environments and moving a release
 
 - The sidebar and the Overview's **Release pipeline** show where the project is, e.g. Dev ✓ → **UAT** → Production.
-- New runs are always recorded in the current environment. The dashboard, Test Cases list and reports show the current environment's results; the Overview's *Results from* filter and every run history show earlier ones.
+- New runs are always recorded in the current environment. **Viewing results from** in the sidebar switches the Overview, Test Cases, Execution and Reports (including the Excel and HTML exports) to an earlier environment, e.g. to see exactly what happened in Dev after moving to UAT. Looking back is read-only, and a banner shows the dates the project spent there. Every run history also shows its environment, the Defects page filters by *Found in*, and the Activity log filters by *During* (what happened while the project was in each environment).
 - **Move to the next environment** is blocked until, in the current environment, every non-deprecated test case's latest run is **Passed**, and no defect anywhere in the project is open (anything other than Closed or Rejected). The panel lists exactly what is blocking.
 - Retesting: open a defect and click **Retest**. The result is recorded as a run of the linked case in the current environment; *Passed* closes the defect and *Failed* reopens it. A **remark signed with the retester's name is required**. Closed defects whose case then passed are tagged *Fixed & retested*, and the case shows *Bug fixed*. The Execution page also offers to close *Fixed* / *Ready for Retest* defects when their case passes.
 - Moving is a sign-off: it requires **Moved by** (the developer who deployed it), **Approved by** (the QA engineer, pre-filled) and a **sign-off summary** (pre-filled with what passed and which bugs were fixed).
@@ -187,7 +187,7 @@ supabase/migrations/   Database schema, constraints, row level security, storage
 
 ## Automated tests
 
-`npm test` runs **144 tests** in 12 suites:
+`npm test` runs **145 tests** in 12 suites:
 
 | Suite | Covers |
 |---|---|

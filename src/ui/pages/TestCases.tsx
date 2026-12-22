@@ -10,15 +10,15 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
-import { ReleasedBanner } from '../Pipeline';
+import { PastEnvBanner, ReleasedBanner } from '../Pipeline';
 import { RecordHistory } from './Activity';
-import { envName, fixedAndRetested, resultsEnvId } from '../../domain/environments';
+import { envName, fixedAndRetested } from '../../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../../domain/types';
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
 export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId, project } = useStore();
+  const { data, projectId, project, viewEnvId } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [showDeprecated, setShowDeprecated] = useState(false);
   const [editing, setEditing] = useState<Partial<TestCase> | null>(null);
@@ -29,7 +29,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
     if (focus?.caseId) setViewId(focus.caseId);
   }, [focus]);
 
-  const slice = useMemo(() => projectSlice(data, projectId), [data, projectId]);
+  const slice = useMemo(() => projectSlice(data, projectId, viewEnvId), [data, projectId, viewEnvId]);
   const modules = useMemo(() => moduleList(data, projectId), [data, projectId]);
   const latest = useMemo(() => latestExecutions(slice.executions), [slice]);
   const rows = useMemo(
@@ -55,6 +55,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
       </header>
 
       <ReleasedBanner />
+      <PastEnvBanner />
       <section className="filters" aria-label="Test case filters">
         <label className="filter search">
           <span>Search</span>
@@ -75,7 +76,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
         <div className="table-wrap">
           <table className="table clickable">
             <thead>
-              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result{project ? ` (${envName(project, resultsEnvId(project))})` : ''}</th></tr>
+              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result{project ? ` (${envName(project, viewEnvId)})` : ''}</th></tr>
             </thead>
             <tbody>
               {rows.map((c) => (

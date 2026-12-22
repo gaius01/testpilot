@@ -4,12 +4,14 @@ import { todayIso } from '../../domain/ids';
 import { EXECUTION_STATUSES, RUN_STATUSES, type RunStatus } from '../../domain/types';
 import { sampleData } from '../../data/sample';
 import { useStore } from '../store';
+import { PastEnvBanner } from '../Pipeline';
 import { Badge, ConfirmDelete, Empty, FilterSelect, downloadBlob } from '../components';
 
 export function Reports() {
-  const { data, projectId, notify, importJson, replaceAll, account } = useStore();
+  const { data, projectId, notify, importJson, replaceAll, account, viewEnvId } = useStore();
   const cloud = account?.kind === 'cloud';
-  const report = useMemo(() => buildReport(data, projectId), [data, projectId]);
+  const report = useMemo(() => buildReport(data, projectId, undefined, viewEnvId), [data, projectId, viewEnvId]);
+  const envTag = report.environment.name.replace(/[^A-Za-z0-9._-]+/g, '_');
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [historyStatus, setHistoryStatus] = useState('');
@@ -23,9 +25,9 @@ export function Reports() {
     try {
       // Loaded on demand so ExcelJS isn't part of the initial bundle.
       const x = await import('../../services/excelExport');
-      const wb = kind === 'cases' ? x.buildTestCasesWorkbook(data, projectId) : x.buildExecutionWorkbook(data, projectId);
+      const wb = kind === 'cases' ? x.buildTestCasesWorkbook(data, projectId) : x.buildExecutionWorkbook(data, projectId, undefined, viewEnvId);
       const bytes = await x.workbookToBytes(wb);
-      const name = `${x.safeFileName(report.project.name)}_${kind === 'cases' ? 'test-cases' : 'execution-results'}_${todayIso()}.xlsx`;
+      const name = `${x.safeFileName(report.project.name)}_${kind === 'cases' ? 'test-cases' : `execution-results_${envTag}`}_${todayIso()}.xlsx`;
       downloadBlob(bytes as BlobPart, name, x.XLSX_MIME);
       notify(`Exported ${name}`);
     } catch (err) {
@@ -37,7 +39,7 @@ export function Reports() {
 
   const htmlReport = async () => {
     const { generateHtmlReport } = await import('../../services/htmlReport');
-    return generateHtmlReport(data, projectId);
+    return generateHtmlReport(data, projectId, undefined, viewEnvId);
   };
 
   const history = report.history.filter(
@@ -51,10 +53,11 @@ export function Reports() {
       <header className="page-head">
         <div>
           <h1>Reports</h1>
-          <p className="muted">Exports and summaries for {report.project.name}</p>
+          <p className="muted">Exports and summaries for {report.project.name} · results from <b className="env-tag">{report.environment.name}</b> (change it under “Viewing results from” in the sidebar)</p>
         </div>
       </header>
 
+      <PastEnvBanner />
       <div className="grid-2">
         <section className="panel">
           <h2>Exports</h2>
@@ -67,7 +70,7 @@ export function Reports() {
             </ExportRow>
             <ExportRow title="HTML test report" desc="Readable, printable report grouped by execution status.">
               <button className="btn" onClick={async () => setPreview(await htmlReport())}>Preview</button>
-              <button className="btn" onClick={async () => downloadBlob(await htmlReport(), `${report.project.name.replace(/[^A-Za-z0-9._-]+/g, '_')}_report_${todayIso()}.html`, 'text/html')}>Download .html</button>
+              <button className="btn" onClick={async () => downloadBlob(await htmlReport(), `${report.project.name.replace(/[^A-Za-z0-9._-]+/g, '_')}_report_${envTag}_${todayIso()}.html`, 'text/html')}>Download .html</button>
             </ExportRow>
           </div>
         </section>

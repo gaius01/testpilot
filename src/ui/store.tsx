@@ -5,6 +5,7 @@ import type { ValidationErrors } from '../domain/validation';
 import type { OpResult } from '../store/operations';
 import { loadData, parseData, saveData } from '../store/persistence';
 import { diffActivity, type ActivityEntry } from '../domain/activity';
+import { resultsEnvId, testedEnvironments } from '../domain/environments';
 import { describeError, type RemoteBackend } from '../store/remote';
 
 /** Who the data belongs to. Without an account the app runs purely in this browser. */
@@ -38,6 +39,14 @@ interface StoreValue {
   openEvidence: (a: Attachment) => void;
   /** An embeddable source for image evidence (data URL), or undefined if it can't be fetched. */
   evidenceImage: (a: Attachment) => Promise<string | undefined>;
+  /**
+   * Environment whose results the pages show. Defaults to where testing is now (or the
+   * last tested one once released); earlier environments can be looked back at.
+   */
+  viewEnvId: string;
+  setViewEnvId: (id: string) => void;
+  /** True when looking back at an earlier environment: results there can't be added to. */
+  viewingPast: boolean;
   /** Read-only activity log, newest first. For the next page pass the last entry's id as `beforeId`. */
   loadActivity: (q: ActivityQuery) => Promise<ActivityEntry[]>;
   /** Changes whenever new activity may have been logged, so open views can refresh. */
@@ -217,6 +226,18 @@ export function StoreProvider({ children, initialData, account }: { children: Re
     [cloud],
   );
 
+  // The chosen environment is kept per project and per stage: after a move, the new one shows.
+  const [viewChoice, setViewChoice] = useState<{ key: string; envId: string } | null>(null);
+  const currentProject = data.projects.find((p) => p.id === projectId);
+  const viewKey = currentProject ? `${currentProject.id}:${currentProject.currentEnvId}` : '';
+  const defaultEnv = currentProject ? resultsEnvId(currentProject) : '';
+  const viewEnvId =
+    viewChoice?.key === viewKey && currentProject && testedEnvironments(currentProject).some((e) => e.id === viewChoice.envId)
+      ? viewChoice.envId
+      : defaultEnv;
+  const setViewEnvId = useCallback((envId: string) => setViewChoice({ key: viewKey, envId }), [viewKey]);
+  const viewingPast = viewEnvId !== defaultEnv;
+
   const loadActivity = useCallback(
     async (q: ActivityQuery) => {
       if (cloud) return cloud.backend.activity(q);
@@ -300,13 +321,16 @@ export function StoreProvider({ children, initialData, account }: { children: Re
       uploadEvidence: cloud ? (f: File) => cloud.backend.uploadEvidence(f) : undefined,
       openEvidence,
       evidenceImage,
+      viewEnvId,
+      setViewEnvId,
+      viewingPast,
       loadActivity,
       activityVersion,
       toasts,
       notify,
       dismiss,
     }),
-    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, loadActivity, activityVersion, toasts, notify, dismiss],
+    [data, projectId, setProjectId, apply, update, replaceAll, importJson, account, pending, cloud, openEvidence, evidenceImage, viewEnvId, setViewEnvId, viewingPast, loadActivity, activityVersion, toasts, notify, dismiss],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

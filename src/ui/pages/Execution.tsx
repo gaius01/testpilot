@@ -11,19 +11,19 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { DefectForm } from './Defects';
-import { ReadyBanner, ReleasedBanner } from '../Pipeline';
+import { PastEnvBanner, ReadyBanner, ReleasedBanner } from '../Pipeline';
 
 const TESTER_KEY = 'testpilot:tester';
 
 export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId, project } = useStore();
+  const { data, projectId, project, viewEnvId, viewingPast } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [selectedId, setSelectedId] = useState<string | null>(focus?.caseId ?? null);
   useEffect(() => {
     if (focus?.caseId) setSelectedId(focus.caseId);
   }, [focus]);
 
-  const slice = useMemo(() => projectSlice(data, projectId), [data, projectId]);
+  const slice = useMemo(() => projectSlice(data, projectId, viewEnvId), [data, projectId, viewEnvId]);
   const modules = useMemo(() => moduleList(data, projectId), [data, projectId]);
   const latest = useMemo(() => latestExecutions(slice.executions), [slice]);
   const executable = useMemo(
@@ -41,7 +41,9 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
         <div>
           <h1>Test Execution</h1>
           <p className="muted">
-            {project && isReleased(project)
+            {viewingPast
+              ? <>Viewing results from <b className="env-tag">{envName(project, viewEnvId)}</b> (read-only) · {done} of {executable.length} test cases executed there</>
+              : project && isReleased(project)
               ? <>Final results from <b className="env-tag">{envName(project, project.environments[project.environments.length - 2].id)}</b> · {done} of {executable.length} test cases executed</>
               : <>Recording results in <b className="env-tag">{envName(project, project?.currentEnvId)}</b> · {done} of {executable.length} test cases executed there</>}
           </p>
@@ -49,6 +51,7 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
       </header>
       <ReadyBanner />
       <ReleasedBanner />
+      <PastEnvBanner />
       <section className="filters" aria-label="Execution filters">
         <label className="filter search">
           <span>Search</span>
@@ -99,7 +102,7 @@ function blankRun(tc: TestCase, qaEngineer = ''): Partial<Run> {
 }
 
 function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => void }) {
-  const { data, apply, update } = useStore();
+  const { data, apply, update, viewingPast, viewEnvId } = useStore();
   const history = executionHistory(tc.id, data.executions);
   const project = data.projects.find((p) => p.id === tc.projectId);
   const [run, setRun] = useState<Partial<Run>>(() => blankRun(tc, project?.qaEngineer));
@@ -164,7 +167,9 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
         </div>
       )}
 
-      {project && isReleased(project) && !editing ? (
+      {viewingPast && !editing ? (
+        <p className="callout past">Looking back at {envName(project, viewEnvId)}: results are read-only here. Switch back to the current environment to record a run.</p>
+      ) : project && isReleased(project) && !editing ? (
         <p className="callout pass">Released to {envName(project, project.currentEnvId)}: no new results are recorded. Past runs below can still be corrected.</p>
       ) : (
       <form className="panel run-form" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>

@@ -7,7 +7,7 @@ import { sampleData } from '../src/data/sample';
 import { emptyData, type AppData } from '../src/domain/types';
 import { STORAGE_KEY } from '../src/store/persistence';
 import { projectWithCase } from './fixtures';
-import { saveDefect, saveExecution } from '../src/store/operations';
+import { moveToNextEnvironment, saveDefect, saveExecution } from '../src/store/operations';
 
 function renderApp(data: AppData = sampleData(), page = 'overview') {
   window.history.replaceState(null, '', `#/${page}`);
@@ -355,5 +355,38 @@ describe('Activity log', () => {
     expect(screen.getByText('Priority: High → Low')).toBeInTheDocument();
     expect(screen.getByText('This browser')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('Looking back at an earlier environment', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('switches every page to Dev results after the project moved to UAT, read-only', async () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const passed = saveExecution(data, { testCaseId: caseId, status: 'Passed', actualResult: '', notes: '', tester: 'QA', executedOn: '2026-12-01' }, '2026-12-21');
+    if (!passed.ok) throw new Error('setup');
+    const moved = moveToNextEnvironment(passed.data, projectId, { by: 'Kofi', confirmedBy: 'QA', note: 'ok' });
+    if (!moved.ok) throw new Error('setup');
+    const user = renderApp(moved.data, 'cases');
+
+    expect(screen.getByRole('columnheader', { name: 'Last result (UAT)' })).toBeInTheDocument();
+    expect(screen.getByText('Not Executed', { selector: '.badge' })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Viewing results from'), 'env-dev');
+    expect(screen.getByText(/Looking back at Dev/)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Last result (Dev)' })).toBeInTheDocument();
+    expect(screen.getByText('Passed', { selector: '.badge' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: /Test Execution/ }));
+    await user.click(screen.getByRole('button', { name: /TC-001/ }));
+    expect(screen.getByText(/results are read-only here/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save result' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: /Reports/ }));
+    expect(screen.getByText('Dev', { selector: '.env-tag' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to UAT' }));
+    expect(screen.queryByText(/Looking back at Dev/)).not.toBeInTheDocument();
+    expect(screen.getByText('UAT', { selector: '.env-tag' })).toBeInTheDocument();
   });
 });

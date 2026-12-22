@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { describeEntry, type ActivityEntity, type ActivityEntry } from '../../domain/activity';
+import { describeEntry, formatDateTime, stageTimeline, type ActivityEntity, type ActivityEntry } from '../../domain/activity';
 import { Empty, FilterSelect } from '../components';
 import { useStore } from '../store';
 
@@ -70,18 +70,24 @@ export function Activity() {
   const [scope, setScope] = useState<'project' | 'all'>('project');
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
+  const [during, setDuring] = useState('');
   const { entries, loading, more, loadOlder } = useActivity({ projectId: scope === 'project' ? projectId : undefined });
   const { data } = useStore();
+
+  const spans = useMemo(() => (project ? stageTimeline(project).filter((x) => x.enteredAt) : []), [project]);
+  const span = spans.find((x) => x.envId === during);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return entries.filter((e) => {
       if (type && e.entity !== TYPES[type]) return false;
+      // Everything that happened while the project was in that environment (up to the move out).
+      if (span && (e.at < span.enteredAt! || (span.leftAt && e.at > span.leftAt))) return false;
       if (!q) return true;
       const d = describeEntry(e, data);
       return `${e.label} ${e.actor} ${d.title} ${d.details.join(' ')}`.toLowerCase().includes(q);
     });
-  }, [entries, type, search, data]);
+  }, [entries, type, search, data, span]);
 
   return (
     <div className="page">
@@ -105,6 +111,15 @@ export function Activity() {
           </select>
         </label>
         <FilterSelect label="Type" value={type} options={Object.keys(TYPES)} onChange={setType} />
+        {scope === 'project' && spans.length > 1 && (
+          <label className="filter">
+            <span>During</span>
+            <select value={during} onChange={(e) => setDuring(e.target.value)} aria-label="During environment">
+              <option value="">All environments</option>
+              {spans.map((x) => <option key={x.envId} value={x.envId}>{x.name} ({formatDateTime(x.enteredAt!)}{x.leftAt ? ` – ${formatDateTime(x.leftAt)}` : ' – now'})</option>)}
+            </select>
+          </label>
+        )}
       </section>
       {loading && !entries.length ? (
         <p className="muted">Loading…</p>

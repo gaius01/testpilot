@@ -12,7 +12,7 @@ import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 import { DEFAULT_ENVIRONMENTS } from '../domain/types';
 import { envName, envPosition, isReleased } from '../domain/environments';
-import { StageSteps } from './Pipeline';
+import { EnvSwitcher, StageSteps } from './Pipeline';
 
 export const PAGES = [
   { key: 'overview', label: 'Overview', icon: '▦' },
@@ -83,6 +83,7 @@ export function App() {
           </select>
         </label>
         {project && <StageSteps project={project} compact />}
+        <EnvSwitcher />
         <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
         <nav aria-label="Main">
           {PAGES.map((p) => (
