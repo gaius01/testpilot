@@ -97,3 +97,13 @@ describe('filters', () => {
     expect(filterCases(emptyData().testCases, [], { module: 'x' })).toEqual([]);
   });
 });
+
+describe('exact ties between runs', () => {
+  it('treats the run recorded last as the latest when date and timestamp are identical', async () => {
+    const { latestExecutions, executionHistory } = await import('../src/domain/metrics');
+    const base = { projectId: 'p', testCaseId: 't', actualResult: '', notes: '', tester: '', executedOn: '2026-12-01', environmentId: 'env-dev', recordedAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' };
+    const runs = [{ ...base, id: 'a', status: 'Failed' as const }, { ...base, id: 'b', status: 'Passed' as const }];
+    expect(latestExecutions(runs).get('t')!.id).toBe('b');
+    expect(executionHistory('t', runs).map((r) => r.id)).toEqual(['b', 'a']);
+  });
+});

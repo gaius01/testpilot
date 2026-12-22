@@ -16,18 +16,22 @@ export function compareExecutionsDesc(a: Execution, b: Execution): number {
   return 0;
 }
 
-/** Map of testCaseId -> most recent execution. */
+/**
+ * Map of testCaseId -> most recent execution. Runs are stored in the order they were
+ * recorded, so on an exact tie (same date and timestamp) the later one wins.
+ */
 export function latestExecutions(executions: Execution[]): Map<string, Execution> {
   const latest = new Map<string, Execution>();
   for (const ex of executions) {
     const current = latest.get(ex.testCaseId);
-    if (!current || compareExecutionsDesc(ex, current) < 0) latest.set(ex.testCaseId, ex);
+    if (!current || compareExecutionsDesc(ex, current) <= 0) latest.set(ex.testCaseId, ex);
   }
   return latest;
 }
 
 export function executionHistory(testCaseId: string, executions: Execution[]): Execution[] {
-  return executions.filter((e) => e.testCaseId === testCaseId).sort(compareExecutionsDesc);
+  // Reversed first so exact ties list the most recently recorded run first (sort is stable).
+  return executions.filter((e) => e.testCaseId === testCaseId).reverse().sort(compareExecutionsDesc);
 }
 
 export function runStatusOf(testCaseId: string, latest: Map<string, Execution>): RunStatus {
