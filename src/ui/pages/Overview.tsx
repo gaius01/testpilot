@@ -13,7 +13,7 @@ import { testedEnvironments } from '../../domain/environments';
 const BAR: Record<RunStatus, string> = { Passed: 'var(--pass)', Failed: 'var(--fail)', Blocked: 'var(--block)', 'Not Executed': 'var(--none)' };
 const SEV_COLOUR: Record<string, string> = { Critical: 'var(--fail)', Major: '#f97316', Minor: 'var(--block)', Trivial: 'var(--none)' };
 
-export function Overview({ navigate, onNewProject }: { navigate: (t: NavTarget) => void; onNewProject: () => void }) {
+export function Overview({ navigate }: { navigate: (t: NavTarget) => void }) {
   const { data, project, projectId, apply, update } = useStore();
   const [filters, setFilters] = useState<CaseFilters>({});
   const [editing, setEditing] = useState(false);
@@ -68,8 +68,7 @@ export function Overview({ navigate, onNewProject }: { navigate: (t: NavTarget) 
       {slice.cases.length === 0 ? (
         <Empty title="This project has no test cases yet">
           <p>Add test cases to start tracking execution progress.</p>
-          <button className="btn primary" onClick={() => navigate({ page: 'cases' })}>Add test cases</button>{' '}
-          <button className="btn ghost" onClick={onNewProject}>Create another project</button>
+          <button className="btn primary" onClick={() => navigate({ page: 'cases' })}>Add test cases</button>
         </Empty>
       ) : (
         <>

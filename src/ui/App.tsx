@@ -69,7 +69,7 @@ export function App() {
         <button className="btn" onClick={() => setImporting(true)}>Import test cases from a file / AI</button>
       </div>
     </div>
-  ) : page === 'overview' ? <Overview navigate={navigate} onNewProject={() => setCreating(true)} />
+  ) : page === 'overview' ? <Overview navigate={navigate} />
     : page === 'cases' ? <TestCases navigate={navigate} focus={focus?.page === 'cases' ? focus : null} />
     : page === 'execution' ? <Execution navigate={navigate} focus={focus?.page === 'execution' ? focus : null} />
     : page === 'defects' ? <Defects navigate={navigate} focus={focus?.page === 'defects' ? focus : null} />
@@ -101,7 +101,7 @@ export function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand"><span className="logo">✈</span> TestPilot</div>
+        <button className="brand" onClick={() => setPicking(true)} title="Home: all projects" aria-label="TestPilot home"><span className="logo">✈</span> TestPilot</button>
         <label className="project-picker">
           <span>Project</span>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Current project">
@@ -111,10 +111,6 @@ export function App() {
         </label>
         {project && <StageSteps project={project} compact />}
         <EnvSwitcher />
-        <div className="sidebar-project-actions">
-          <button className="btn ghost small" onClick={() => setPicking(true)}>⊞ All projects</button>
-          <button className="btn ghost small new-project" onClick={() => setCreating(true)}>+ New project</button>
-        </div>
         <nav aria-label="Main">
           {PAGES.map((p) => (
             <a key={p.key} href={`#/${p.key}`} className={page === p.key ? 'active' : ''} aria-current={page === p.key ? 'page' : undefined} onClick={() => setFocus(null)}>

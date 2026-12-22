@@ -14,7 +14,7 @@ It is a portfolio project. It shows a complete QA workflow (**test design → ex
 
 | Area | What you can do |
 |---|---|
-| **Project picker** | After signing in you land on a full-screen picker with a tile for every project (its stage, case and open-bug counts, QA engineer) and an **Add project** tile. **⊞ All projects** in the sidebar brings it back. |
+| **Project picker** | After signing in you land on a full-screen picker with a tile for every project (its stage, case and open-bug counts, QA engineer) and an **Add project** tile. Click the **✈ TestPilot** logo in the sidebar to come back to it (home). |
 | **Requirements (PRDs)** | Keep each feature's PRD in its project, with a link to its ticket (Jira, Trello, Confluence…). Paste it or load it from a .txt, .md, .html or Word (.docx) file. Add test cases for a PRD any way you like: **write** them, **upload** a file, or (optionally) **generate** them with DeepSeek. Every case can be linked to its PRD, and each PRD lists its cases. |
 | **Projects** | Create, edit and delete test projects with descriptions and the **QA engineer** responsible (required; shown on every report and used as the default tester). Organise test cases by module/feature. See case counts per project and per module. |
 | **Test cases** | Create, view, edit, duplicate and delete test cases. Fields: Test Case ID, Module, Feature, Test Scenario, Preconditions, Test Steps, Test Data, Expected Result, Priority, Test Type, Status. Search and filter the list. Suggest the next free ID. |
@@ -211,7 +211,7 @@ supabase/functions/    deepseek: stores the DeepSeek key, makes the one generati
 |---|---|
 | `environments.test.ts` | Default and custom environments, rename/remove rules, legacy data, server columns, blockers, moving, fresh results per environment, retest-and-close |
 | `prds.test.ts` | PRD validation and ticket links, linking cases, delete keeps cases, server sync order, activity entries, the generation prompt holds only the PRD, Word/HTML reading, the DeepSeek function (sign-in, key never returned, exactly one call, error messages) |
-| `picker.test.tsx` | Project tiles, opening a project, adding one from the picker, returning via All projects |
+| `picker.test.tsx` | Project tiles, opening a project, adding one from the picker, returning home via the logo |
 | `activity.test.ts` | Activity entries (created/updated/deleted, only changed fields), readable descriptions of runs, retests and moves, server rows, paging, time frames |
 | `import.test.ts` | CSV/TSV/JSON/AI-reply parsing, loose headings, value normalising, ID generation and duplicates, all-or-nothing import, Excel export → import round trip |
 | `bugReport.test.ts` | Bug report content, HTML escaping, embedded image evidence, one page per defect |

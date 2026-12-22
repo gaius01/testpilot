@@ -20,12 +20,12 @@ input, select, textarea { font: inherit; color: inherit; }
 /* layout */
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 .sidebar { background: var(--brand); color: #dbe5f1; padding: 18px 14px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; height: 100vh; }
-.brand { font-size: 19px; font-weight: 700; color: #fff; padding: 0 6px 8px; }
+.brand { font-size: 19px; font-weight: 700; color: #fff; padding: 0 6px 8px; background: none; border: 0; text-align: left; border-radius: 6px; transition: opacity .15s; }
+.brand:hover { opacity: .8; }
+.brand:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .logo { display: inline-block; transform: rotate(-30deg); }
 .project-picker { display: grid; gap: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 0 4px; }
 .project-picker select { width: 100%; min-width: 0; background: #fff; color: var(--text); border-radius: 6px; border: 0; padding: 7px 8px; font-size: 13px; text-transform: none; letter-spacing: 0; }
-.sidebar-project-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 4px 8px; }
-.sidebar-project-actions .btn { color: #dbe5f1; border-color: rgba(255,255,255,.25); }
 .sidebar nav { display: grid; gap: 2px; }
 .sidebar nav a { color: #dbe5f1; text-decoration: none; padding: 9px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; }
 .sidebar nav a:hover { background: rgba(255,255,255,.08); }

@@ -36,7 +36,9 @@ describe('Project picker', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mobile App');
     expect(screen.getByLabelText('Current project')).toHaveDisplayValue(/Mobile App/);
 
-    await user.click(screen.getByRole('button', { name: '⊞ All projects' }));
+    // The TestPilot logo is the way home.
+    expect(screen.queryByRole('button', { name: /New project|All projects/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'TestPilot home' }));
     await user.click(screen.getByRole('button', { name: /ShopEase/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ShopEase');
   });
