@@ -232,3 +232,21 @@ describe('retesting a defect', () => {
     expect(project(moved, projectId).stageHistory[0]).toMatchObject({ by: 'QA', confirmedBy: 'Dev lead', note: 'ok' });
   });
 });
+
+describe('bugs are separate per environment', () => {
+  it('only the current environment’s open bugs block the move; older ones can’t be retested here', () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const inUat = ok(moveToNextEnvironment(pass(data, caseId), projectId, SIGN)).data;
+    // A bug filed against Dev afterwards (e.g. found in a Dev rerun) stays a Dev bug.
+    const devBug = ok(saveDefect(inUat, defectInput(projectId, { bugId: 'BUG-DEV', environmentId: 'env-dev', status: 'Open' })));
+    const uatPassed = pass(devBug.data, caseId);
+    expect(releaseReadiness(uatPassed, projectId).ready).toBe(true);
+    const retest = retestDefect(uatPassed, devBug.id, { status: 'Passed', remark: 'ok', tester: 'QA', executedOn: TODAY }, TODAY);
+    expect(retest.ok).toBe(false);
+    if (!retest.ok) expect(retest.errors.status).toMatch(/found in Dev/);
+
+    const uatBug = ok(saveDefect(uatPassed, defectInput(projectId, { bugId: 'BUG-UAT', status: 'Open' })));
+    expect(uatBug.data.defects.find((d) => d.bugId === 'BUG-UAT')!.environmentId).toBe('env-uat');
+    expect(releaseReadiness(uatBug.data, projectId).blockers).toEqual(['1 open defect to retest and close: BUG-UAT (Open)']);
+  });
+});

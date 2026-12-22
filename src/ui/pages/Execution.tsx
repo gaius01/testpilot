@@ -112,7 +112,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
   const [justPassed, setJustPassed] = useState(false);
   const awaitingRetest = defectsAwaitingRetest(data, tc.id);
   const editing = Boolean(run.id);
-  const linkedDefects = data.defects.filter((d) => d.testCaseId === tc.id);
+  const linkedDefects = data.defects.filter((d) => d.testCaseId === tc.id && d.environmentId === project?.currentEnvId);
   const set = <K extends keyof Run>(k: K) => (v: Run[K]) => setRun((r) => ({ ...r, [k]: v }));
 
   const submit = () => {

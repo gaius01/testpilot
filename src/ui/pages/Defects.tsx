@@ -19,11 +19,13 @@ import { BugReport } from '../BugReport';
 
 const SEVERITY_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
 
+/** env: undefined = the environment being viewed, '*' = all environments, or an environment id. */
 interface DefectFilters { env?: string; module?: string; severity?: string; status?: string; priority?: string; search?: string; openOnly?: boolean }
 
 export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void; focus: NavTarget | null }) {
-  const { data, projectId, project } = useStore();
+  const { data, projectId, project, viewEnvId } = useStore();
   const [f, setF] = useState<DefectFilters>({});
+  const envFilter = f.env ?? viewEnvId;
   const [editing, setEditing] = useState<Partial<Defect> | null>(null);
   const [viewId, setViewId] = useState<string | null>(focus?.defectId ?? null);
   const [reportIds, setReportIds] = useState<string[] | null>(null);
@@ -40,7 +42,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
     const q = f.search?.trim().toLowerCase();
     return slice.defects
       .filter((d) =>
-        (!f.env || d.environmentId === f.env) &&
+        (envFilter === '*' || d.environmentId === envFilter) &&
         (!f.module || d.module === f.module) &&
         (!f.severity || d.severity === f.severity) &&
         (!f.status || d.status === f.status) &&
@@ -48,17 +50,18 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
         (!f.openOnly || OPEN_DEFECT_STATUSES.includes(d.status)) &&
         (!q || `${d.bugId} ${d.title} ${d.description}`.toLowerCase().includes(q)))
       .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.bugId.localeCompare(b.bugId, undefined, { numeric: true }));
-  }, [slice, f]);
+  }, [slice, f, envFilter]);
   const set = (k: keyof DefectFilters) => (v: string) => setF((x) => ({ ...x, [k]: v || undefined }));
   const viewing = slice.defects.find((d) => d.id === viewId);
-  const open = slice.defects.filter((d) => OPEN_DEFECT_STATUSES.includes(d.status)).length;
+  const inEnv = slice.defects.filter((d) => envFilter === '*' || d.environmentId === envFilter);
+  const open = inEnv.filter((d) => OPEN_DEFECT_STATUSES.includes(d.status)).length;
 
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1>Defects</h1>
-          <p className="muted">{slice.defects.length} defect{slice.defects.length === 1 ? '' : 's'} · {open} open</p>
+          <p className="muted">{inEnv.length} defect{inEnv.length === 1 ? '' : 's'} {envFilter === '*' ? 'across all environments' : <>found in <b className="env-tag">{envName(project, envFilter)}</b></>} · {open} open</p>
         </div>
         <div className="actions">
           {rows.length > 0 && <button className="btn" onClick={() => setReportIds(rows.map((d) => d.id))} title="One styled report per defect shown below, ready to save as PDF">Bug reports ({rows.length})</button>}
@@ -75,8 +78,8 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
         {project && project.environments.length > 1 && (
           <label className="filter">
             <span>Found in</span>
-            <select value={f.env ?? ''} onChange={(e) => set('env')(e.target.value)} aria-label="Found in">
-              <option value="">All</option>
+            <select value={envFilter} onChange={(e) => setF((x) => ({ ...x, env: e.target.value }))} aria-label="Found in">
+              <option value="*">All environments</option>
               {project.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
           </label>

@@ -118,8 +118,9 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
 
 /** Shows whether a case has an open bug, or had one that was fixed and retested. */
 function BugTag({ caseId }: { caseId: string }) {
-  const { data } = useStore();
-  const defects = data.defects.filter((d) => d.testCaseId === caseId);
+  const { data, viewEnvId } = useStore();
+  // Only bugs found in the environment being viewed: each environment has its own.
+  const defects = data.defects.filter((d) => d.testCaseId === caseId && d.environmentId === viewEnvId);
   if (!defects.length) return null;
   const open = defects.filter((d) => OPEN_DEFECT_STATUSES.includes(d.status));
   if (open.length) return <div><span className="tag bad" title={open.map((d) => d.bugId).join(', ')}>Open bug{open.length > 1 ? 's' : ''}: {open.map((d) => d.bugId).join(', ')}</span></div>;
@@ -171,7 +172,7 @@ function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCa
       )}
       <h3>Linked defects ({defects.length})</h3>
       {defects.length === 0 ? <p className="muted">None.</p> : (
-        <ul className="plain">{defects.map((d) => <li key={d.id}><button className="link" onClick={() => navigate({ page: 'defects', defectId: d.id })}>{d.bugId}</button> {d.title} <Badge value={d.status} /></li>)}</ul>
+        <ul className="plain">{defects.map((d) => <li key={d.id}><button className="link" onClick={() => navigate({ page: 'defects', defectId: d.id })}>{d.bugId}</button> {d.title} <Badge value={d.status} /> <span className="muted small">found in {envName(project, d.environmentId)}</span></li>)}</ul>
       )}
       <RecordHistory recordId={tc.id} />
     </Modal>

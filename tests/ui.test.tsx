@@ -333,7 +333,10 @@ describe('Retesting a bug from the Defects page', () => {
     await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
     expect(stored().projects[0].currentEnvId).toBe('env-uat');
 
+    // UAT starts clean: the Dev bug's tag shows only when looking back at Dev.
     await user.click(screen.getByRole('link', { name: /Test Cases/ }));
+    expect(screen.queryByText('✓ Bug fixed: BUG-001')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Viewing results from'), 'env-dev');
     expect(screen.getByText('✓ Bug fixed: BUG-001')).toBeInTheDocument();
   });
 });
@@ -388,5 +391,27 @@ describe('Looking back at an earlier environment', () => {
     await user.click(screen.getByRole('button', { name: 'Back to UAT' }));
     expect(screen.queryByText(/Looking back at Dev/)).not.toBeInTheDocument();
     expect(screen.getByText('UAT', { selector: '.env-tag' })).toBeInTheDocument();
+  });
+});
+
+describe('Defects per environment', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('shows the viewed environment’s bugs by default, with an all-environments option', async () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const passed = saveExecution(data, { testCaseId: caseId, status: 'Passed', actualResult: '', notes: '', tester: 'QA', executedOn: '2026-12-01' }, '2026-12-21');
+    if (!passed.ok) throw new Error('setup');
+    const devBug = saveDefect(passed.data, { projectId, bugId: 'BUG-DEV', title: 'Dev bug', description: '', module: 'Login', preconditions: '', stepsToReproduce: 's', expectedResult: 'e', actualResult: 'a', severity: 'Minor', priority: 'Low', environment: 'x', status: 'Closed' });
+    if (!devBug.ok) throw new Error('setup');
+    const moved = moveToNextEnvironment(devBug.data, projectId, { by: 'Kofi', confirmedBy: 'QA', note: 'ok' });
+    if (!moved.ok) throw new Error('setup');
+    const user = renderApp(moved.data, 'defects');
+    expect(screen.getByText('No defects match these filters')).toBeInTheDocument();
+    expect(screen.getByText(/0 defects found in/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Found in'), '*');
+    expect(screen.getByText('BUG-DEV')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Viewing results from'), 'env-dev');
+    await user.selectOptions(screen.getByLabelText('Found in'), 'env-dev');
+    expect(screen.getByText('BUG-DEV')).toBeInTheDocument();
   });
 });

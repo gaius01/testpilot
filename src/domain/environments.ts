@@ -101,8 +101,8 @@ export function releaseReadiness(data: AppData, projectId: string): Readiness {
     else if (s === 'Blocked') r.blocked.push(tc);
     else r.notExecuted.push(tc);
   }
-  // Any open defect blocks, wherever it was found: it must be retested and closed first.
-  r.openDefects = data.defects.filter((d) => d.projectId === projectId && OPEN_DEFECT_STATUSES.includes(d.status));
+  // Bugs belong to the environment they were found in: only this environment's open ones block.
+  r.openDefects = data.defects.filter((d) => d.projectId === projectId && d.environmentId === project.currentEnvId && OPEN_DEFECT_STATUSES.includes(d.status));
 
   const list = (cs: TestCase[]) => cs.slice(0, 5).map((c) => c.caseId).join(', ') + (cs.length > 5 ? ` and ${cs.length - 5} more` : '');
   if (!next) r.blockers.push(isReleased(project) ? `Already released to ${envName(project, project.currentEnvId)}` : `${envName(project, project.currentEnvId)} is the final environment`);

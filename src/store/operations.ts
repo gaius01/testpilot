@@ -355,8 +355,12 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
 /** Defect statuses waiting on a retest. */
 export const AWAITING_RETEST = ['Fixed', 'Ready for Retest'] as const;
 
-export const defectsAwaitingRetest = (data: AppData, testCaseId: string) =>
-  data.defects.filter((d) => d.testCaseId === testCaseId && (AWAITING_RETEST as readonly string[]).includes(d.status));
+/** The case's defects found in the current environment that are waiting on a retest. */
+export function defectsAwaitingRetest(data: AppData, testCaseId: string): Defect[] {
+  const tc = data.testCases.find((t) => t.id === testCaseId);
+  const envId = data.projects.find((p) => p.id === tc?.projectId)?.currentEnvId;
+  return data.defects.filter((d) => d.testCaseId === testCaseId && d.environmentId === envId && (AWAITING_RETEST as readonly string[]).includes(d.status));
+}
 
 /** Retest passed: close the case's defects that were waiting on a retest. */
 export function closeRetestedDefects(data: AppData, testCaseId: string): OpResult {
@@ -390,6 +394,10 @@ export function retestDefect(data: AppData, defectId: string, input: RetestInput
   if (!OPEN_DEFECT_STATUSES.includes(defect.status)) return fail({ status: `${defect.bugId} is already ${defect.status}` });
   const defectProject = data.projects.find((p) => p.id === defect.projectId);
   if (defectProject && isReleased(defectProject)) return fail({ status: RELEASED_MESSAGE });
+  if (defectProject && defect.environmentId !== defectProject.currentEnvId) {
+    const found = defectProject.environments.find((e) => e.id === defect.environmentId)?.name ?? 'another environment';
+    return fail({ status: `${defect.bugId} was found in ${found}: bugs are retested only in the environment they were found in` });
+  }
   const errors: ValidationErrors = {};
   if (!input.remark?.trim()) errors.remark = 'A remark is required: say what you checked and the outcome';
   if (!input.tester?.trim()) errors.tester = 'Enter your name: the remark is signed with it';
