@@ -29,7 +29,7 @@ export function normaliseData(data: AppData): AppData {
   const fallback = new Map(projects.map((p) => [p.id, firstEnvId(p)]));
   const withEnv = <T extends { projectId: string; environmentId?: string }>(x: T): T =>
     x.environmentId ? x : { ...x, environmentId: fallback.get(x.projectId) ?? DEFAULT_ENVIRONMENTS[0].id };
-  const defects = data.defects.map((d) => withEnv(Array.isArray(d.remarks) ? d : { ...d, remarks: [] }));
+  const defects = data.defects.map((d) => withEnv({ ...d, remarks: Array.isArray(d.remarks) ? d.remarks : [], ticketUrl: d.ticketUrl ?? '' }));
   return { ...data, projects, executions: data.executions.map(withEnv), defects };
 }
 
@@ -48,6 +48,26 @@ export function envPosition(p: Project) {
     final: index === p.environments.length - 1,
   };
 }
+
+/**
+ * Reached the last environment (production). Nothing is tested there: moving to it
+ * releases the project, so its results and defects stay as they were in the previous one.
+ */
+export const isReleased = (p: Project) => p.environments.length > 1 && envPosition(p).final;
+
+/** The move that released the project to production, if it has been released. */
+export const releaseMove = (p: Project) => (isReleased(p) ? [...p.stageHistory].reverse().find((m) => m.to === p.currentEnvId) : undefined);
+
+/** Environment whose results the dashboard shows: the current one, or the last tested one once released. */
+export const resultsEnvId = (p: Project) => (isReleased(p) ? p.environments[p.environments.length - 2].id : p.currentEnvId);
+
+/** Environments that hold (or will hold) test results: every reached one except production. */
+export function testedEnvironments(p: Project): Environment[] {
+  const { index } = envPosition(p);
+  return p.environments.slice(0, isReleased(p) ? index : index + 1);
+}
+
+export const RELEASED_MESSAGE = 'Released to production: no testing happens in production';
 
 /** When the project arrived in its current environment (creation date for the first one). */
 export function arrivedAt(p: Project): string {
@@ -85,7 +105,7 @@ export function releaseReadiness(data: AppData, projectId: string): Readiness {
   r.openDefects = data.defects.filter((d) => d.projectId === projectId && OPEN_DEFECT_STATUSES.includes(d.status));
 
   const list = (cs: TestCase[]) => cs.slice(0, 5).map((c) => c.caseId).join(', ') + (cs.length > 5 ? ` and ${cs.length - 5} more` : '');
-  if (!next) r.blockers.push(`${envName(project, project.currentEnvId)} is the final environment`);
+  if (!next) r.blockers.push(isReleased(project) ? `Already released to ${envName(project, project.currentEnvId)}` : `${envName(project, project.currentEnvId)} is the final environment`);
   if (!cases.length) r.blockers.push('There are no test cases in scope');
   if (r.notExecuted.length) r.blockers.push(`${r.notExecuted.length} not executed yet: ${list(r.notExecuted)}`);
   if (r.failed.length) r.blockers.push(`${r.failed.length} failed: ${list(r.failed)}`);
@@ -109,7 +129,7 @@ export function applyEnvironmentNames(
   existing?: Pick<Project, 'environments' | 'currentEnvId'>,
 ): { environments: Environment[] } | { error: string } {
   const clean = names.map((n) => n.trim()).filter(Boolean);
-  if (!clean.length) return { error: 'Add at least one environment' };
+  if (clean.length < 2) return { error: 'Add at least two environments: one or more to test in, then production last' };
   const seen = new Set<string>();
   for (const n of clean) {
     if (n.length > 40) return { error: `"${n.slice(0, 20)}…" is too long (40 characters at most)` };

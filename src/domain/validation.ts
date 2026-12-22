@@ -141,8 +141,26 @@ export function validateExecution(input: Partial<Execution>, today?: string): Va
   return errors;
 }
 
+/** An optional web link (ticket, PRD…): must be http(s) so it can never run script when opened. */
+export function validateLink(value: string | undefined): string | undefined {
+  const v = value?.trim();
+  if (!v) return undefined;
+  try {
+    const u = new URL(v);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return undefined;
+  } catch {
+    /* fall through */
+  }
+  return 'Enter a full web link starting with https://';
+}
+
+/** Only http(s) links are ever rendered as clickable. */
+export const safeLink = (value: string | undefined) => (value?.trim() && !validateLink(value) ? value.trim() : undefined);
+
 export function validateDefect(input: Partial<Defect>, allDefects: Defect[]): ValidationErrors {
   const errors: ValidationErrors = {};
+  const linkError = validateLink(input.ticketUrl);
+  if (linkError) errors.ticketUrl = linkError;
   requireFields(
     input,
     [

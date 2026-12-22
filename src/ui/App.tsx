@@ -10,7 +10,7 @@ import { Reports } from './pages/Reports';
 import { ImportCases } from './ImportCases';
 import type { ValidationErrors } from '../domain/validation';
 import { DEFAULT_ENVIRONMENTS } from '../domain/types';
-import { envName, envPosition } from '../domain/environments';
+import { envName, envPosition, isReleased } from '../domain/environments';
 import { StageSteps } from './Pipeline';
 
 export const PAGES = [
@@ -76,7 +76,7 @@ export function App() {
           <span>Project</span>
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Current project">
             {data.projects.length === 0 && <option value="">No projects</option>}
-            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {envName(p, p.currentEnvId)}</option>)}
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {isReleased(p) ? `✓ Released (${envName(p, p.currentEnvId)})` : envName(p, p.currentEnvId)}</option>)}
           </select>
         </label>
         {project && <StageSteps project={project} compact />}

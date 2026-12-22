@@ -1,5 +1,6 @@
 // One report model shared by the Reports page, the Excel exports and the HTML report,
 // so every output is computed from exactly the same numbers.
+import { resultsEnvId } from './environments';
 import { breakdownBy, compareExecutionsDesc, latestExecutions, summarise, type ExecutionSummary, type GroupRow } from './metrics';
 import { NOT_EXECUTED, type AppData, type Defect, type Environment, type Execution, type Project, type RunStatus, type TestCase } from './types';
 
@@ -39,7 +40,8 @@ const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, 
  * the project is being tested in now. Pass 'all' for every environment.
  */
 export function projectSlice(data: AppData, projectId: string, envId?: string | 'all') {
-  const env = envId ?? data.projects.find((p) => p.id === projectId)?.currentEnvId;
+  const project = data.projects.find((p) => p.id === projectId);
+  const env = envId ?? (project ? resultsEnvId(project) : undefined);
   const inEnv = (x: { environmentId: string }) => env === 'all' || x.environmentId === env;
   return {
     cases: data.testCases.filter((t) => t.projectId === projectId),
@@ -51,7 +53,7 @@ export function projectSlice(data: AppData, projectId: string, envId?: string | 
 export function buildReport(data: AppData, projectId: string, now: Date = new Date(), envId?: string): ReportModel {
   const project = data.projects.find((p) => p.id === projectId);
   if (!project) throw new Error('Project not found');
-  const environment = project.environments.find((e) => e.id === (envId ?? project.currentEnvId)) ?? project.environments[0];
+  const environment = project.environments.find((e) => e.id === (envId ?? resultsEnvId(project))) ?? project.environments[0];
   const { cases, executions, defects } = projectSlice(data, projectId, environment.id);
   const latest = latestExecutions(executions);
   const runCounts = new Map<string, number>();

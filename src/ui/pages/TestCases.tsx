@@ -10,7 +10,8 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
-import { envName, fixedAndRetested } from '../../domain/environments';
+import { ReleasedBanner } from '../Pipeline';
+import { envName, fixedAndRetested, resultsEnvId } from '../../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../../domain/types';
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
@@ -52,6 +53,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
         </div>
       </header>
 
+      <ReleasedBanner />
       <section className="filters" aria-label="Test case filters">
         <label className="filter search">
           <span>Search</span>
@@ -72,7 +74,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
         <div className="table-wrap">
           <table className="table clickable">
             <thead>
-              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result{project ? ` (${envName(project, project.currentEnvId)})` : ''}</th></tr>
+              <tr><th>ID</th><th>Module</th><th>Feature</th><th>Scenario</th><th>Priority</th><th>Type</th><th>Status</th><th>Last result{project ? ` (${envName(project, resultsEnvId(project))})` : ''}</th></tr>
             </thead>
             <tbody>
               {rows.map((c) => (

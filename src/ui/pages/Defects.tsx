@@ -8,10 +8,12 @@ import { deleteDefect, moduleList, saveDefect } from '../../store/operations';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
-import { envName, fixedAndRetested } from '../../domain/environments';
+import { envName, fixedAndRetested, isReleased, resultsEnvId } from '../../domain/environments';
 import { RetestDialog } from '../Retest';
 import { DefectRemarks } from '../Remarks';
-import { ReadyBanner } from '../Pipeline';
+import { safeLink } from '../../domain/validation';
+import { ticketLabel } from '../../domain/tickets';
+import { ReadyBanner, ReleasedBanner } from '../Pipeline';
 import { BugReport } from '../BugReport';
 
 const SEVERITY_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
@@ -63,6 +65,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
         </div>
       </header>
       <ReadyBanner />
+      <ReleasedBanner />
       <section className="filters" aria-label="Defect filters">
         <label className="filter search">
           <span>Search</span>
@@ -95,7 +98,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <tbody>
               {rows.map((d) => (
                 <tr key={d.id} onClick={() => setViewId(d.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewId(d.id)}>
-                  <td className="mono">{d.bugId}</td>
+                  <td className="mono">{d.bugId}{safeLink(d.ticketUrl) && <div><a className="small" href={safeLink(d.ticketUrl)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={d.ticketUrl}>{ticketLabel(d.ticketUrl)} ↗</a></div>}</td>
                   <td className="wrap">{d.title}{fixedAndRetested(d, data) && <> <span className="tag ok">✓ Fixed &amp; retested</span></>}</td>
                   <td>{envName(project, d.environmentId)}</td>
                   <td>{d.module}</td>
@@ -121,7 +124,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
               <DeleteDefect d={viewing} onDone={() => setViewId(null)} />
               <span className="spacer" />
               <button className="btn" onClick={() => setReportIds([viewing.id])}>Bug report / PDF</button>
-              {OPEN_DEFECT_STATUSES.includes(viewing.status) && <button className="btn" onClick={() => { setRetesting(viewing); setViewId(null); }}>Retest</button>}
+              {OPEN_DEFECT_STATUSES.includes(viewing.status) && !(project && isReleased(project)) && <button className="btn" onClick={() => { setRetesting(viewing); setViewId(null); }}>Retest</button>}
               <button className="btn primary" onClick={() => { setEditing(viewing); setViewId(null); }}>Edit</button>
             </>
           }
@@ -130,6 +133,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <Detail label="Bug ID" value={<span className="mono">{viewing.bugId}</span>} />
             <Detail label="Module" value={viewing.module} />
             <Detail label="Found in" value={envName(project, viewing.environmentId)} />
+            <Detail label="Ticket" value={safeLink(viewing.ticketUrl) ? <a href={safeLink(viewing.ticketUrl)} target="_blank" rel="noopener noreferrer" title={viewing.ticketUrl}>{ticketLabel(viewing.ticketUrl)} ↗</a> : undefined} />
             <Detail label="Severity" value={<Badge value={viewing.severity} />} />
             <Detail label="Priority" value={<Badge value={viewing.priority} />} />
             <Detail label="Status" value={<><Badge value={viewing.status} />{fixedAndRetested(viewing, data) && <> <span className="tag ok">✓ Fixed &amp; retested</span></>}</>} />
@@ -176,7 +180,7 @@ export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Def
     bugId: initial.bugId ?? suggestBugId(slice.defects.map((x) => x.bugId)),
     title: '', description: '', module: '', preconditions: '', stepsToReproduce: '', expectedResult: '', actualResult: '',
     environment: '',
-    environmentId: project?.currentEnvId,
+    environmentId: project ? resultsEnvId(project) : undefined,
     ...initial,
     projectId,
   }));
@@ -221,6 +225,7 @@ export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Def
         </Field>
         {linkedExec && <div className="hint wide">Raised from the {linkedExec.status.toLowerCase()} execution on {linkedExec.executedOn}{linkedExec.tester ? ` by ${linkedExec.tester}` : ''}.</div>}
         <TextInput label="Defect title" value={d.title ?? ''} onChange={set('title')} error={errors.title} required wide />
+        <TextInput label="Ticket link" value={d.ticketUrl ?? ''} onChange={set('ticketUrl')} error={errors.ticketUrl} wide placeholder="https://yourteam.atlassian.net/browse/APP-123 or a Trello / Linear / GitHub link" hint="Optional: opens the ticket in Jira, Trello or any tracker." />
         <Field label="Module" required error={errors.module}>
           {(id) => (
             <>
@@ -232,7 +237,9 @@ export function DefectForm({ initial, onClose, onSaved }: { initial: Partial<Def
         <Field label="Found in" required error={errors.environmentId}>
           {(id) => (
             <select id={id} value={d.environmentId ?? ''} onChange={(e) => set('environmentId')(e.target.value)}>
-              {project?.environments.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              {project?.environments
+                .filter((e) => !(isReleased(project) && e.id === project.currentEnvId) || e.id === initial.environmentId)
+                .map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
           )}
         </Field>

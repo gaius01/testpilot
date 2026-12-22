@@ -9,7 +9,7 @@ import {
   validateTestCase,
   type ValidationErrors,
 } from '../domain/validation';
-import { applyEnvironmentNames, envPosition, releaseReadiness } from '../domain/environments';
+import { RELEASED_MESSAGE, applyEnvironmentNames, envPosition, isReleased, releaseReadiness, resultsEnvId } from '../domain/environments';
 import { OPEN_DEFECT_STATUSES } from '../domain/types';
 import { DEFAULT_ENVIRONMENTS, type Remark, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
 
@@ -242,6 +242,8 @@ export function saveExecution(
   if (tc && tc.status === 'Deprecated' && !clean.id) {
     errors.testCaseId = 'Deprecated test cases cannot be executed';
   }
+  const tcProject = tc && data.projects.find((p) => p.id === tc.projectId);
+  if (tcProject && isReleased(tcProject) && !clean.id) errors.testCaseId = RELEASED_MESSAGE;
   if (!isValid(errors)) return fail(errors);
 
   const ts = nowIso();
@@ -316,9 +318,11 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
   const project = data.projects.find((p) => p.id === clean.projectId)!;
   if (!clean.environmentId) {
     // Found where the failed run was made, otherwise where testing is now.
-    clean.environmentId = data.executions.find((e) => e.id === clean.executionId)?.environmentId ?? project.currentEnvId;
+    clean.environmentId = data.executions.find((e) => e.id === clean.executionId)?.environmentId ?? resultsEnvId(project);
   } else if (!project.environments.some((e) => e.id === clean.environmentId)) {
     errors.environmentId = 'Select one of the project\'s environments';
+  } else if (isReleased(project) && clean.environmentId === project.currentEnvId && !data.defects.some((d) => d.id === clean.id && d.environmentId === clean.environmentId)) {
+    errors.environmentId = RELEASED_MESSAGE;
   }
   if (!isValid(errors)) return fail(errors);
 
@@ -339,6 +343,7 @@ export function saveDefect(data: AppData, input: Partial<Defect>): OpResult {
     description: clean.description ?? '',
     preconditions: clean.preconditions ?? '',
     remarks: clean.remarks ?? [],
+    ticketUrl: clean.ticketUrl ?? '',
     id: uid(),
     createdAt: ts,
     updatedAt: ts,
@@ -382,6 +387,8 @@ export function retestDefect(data: AppData, defectId: string, input: RetestInput
   const defect = data.defects.find((d) => d.id === defectId);
   if (!defect) return fail({ id: 'Defect not found' });
   if (!OPEN_DEFECT_STATUSES.includes(defect.status)) return fail({ status: `${defect.bugId} is already ${defect.status}` });
+  const defectProject = data.projects.find((p) => p.id === defect.projectId);
+  if (defectProject && isReleased(defectProject)) return fail({ status: RELEASED_MESSAGE });
   const errors: ValidationErrors = {};
   if (!input.remark?.trim()) errors.remark = 'A remark is required: say what you checked and the outcome';
   if (!input.tester?.trim()) errors.tester = 'Enter your name: the remark is signed with it';

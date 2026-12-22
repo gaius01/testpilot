@@ -104,3 +104,18 @@ describe('helpers', () => {
     expect(isValidIsoDate('21/12/2026')).toBe(false);
   });
 });
+
+describe('ticket links', () => {
+  it('accepts http(s) links only and labels common trackers', async () => {
+    const { validateLink, safeLink } = await import('../src/domain/validation');
+    const { ticketLabel } = await import('../src/domain/tickets');
+    expect(validateLink('')).toBeUndefined();
+    expect(validateLink('https://acme.atlassian.net/browse/APP-12')).toBeUndefined();
+    expect(validateLink('javascript:alert(1)')).toMatch(/https/);
+    expect(validateLink('jira/APP-12')).toMatch(/https/);
+    expect(safeLink('javascript:alert(1)')).toBeUndefined();
+    expect(ticketLabel('https://acme.atlassian.net/browse/APP-12')).toBe('APP-12');
+    expect(ticketLabel('https://github.com/acme/app/issues/42')).toBe('#42');
+    expect(ticketLabel('https://trello.com/c/AbCd1234/17-login-bug')).toBe('trello.com');
+  });
+});

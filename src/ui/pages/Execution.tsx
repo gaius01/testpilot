@@ -6,12 +6,12 @@ import { todayIso } from '../../domain/ids';
 import { EXECUTION_STATUSES, NOT_EXECUTED, PRIORITIES, RUN_STATUSES, TEST_TYPES, type Defect, type Execution as Run, type TestCase } from '../../domain/types';
 import type { ValidationErrors } from '../../domain/validation';
 import { closeRetestedDefects, defectDraftFromExecution, defectsAwaitingRetest, deleteExecution, moduleList, saveExecution } from '../../store/operations';
-import { envName } from '../../domain/environments';
+import { envName, isReleased } from '../../domain/environments';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { DefectForm } from './Defects';
-import { ReadyBanner } from '../Pipeline';
+import { ReadyBanner, ReleasedBanner } from '../Pipeline';
 
 const TESTER_KEY = 'testpilot:tester';
 
@@ -41,11 +41,14 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
         <div>
           <h1>Test Execution</h1>
           <p className="muted">
-            Recording results in <b className="env-tag">{envName(project, project?.currentEnvId)}</b> · {done} of {executable.length} test cases executed there
+            {project && isReleased(project)
+              ? <>Final results from <b className="env-tag">{envName(project, project.environments[project.environments.length - 2].id)}</b> · {done} of {executable.length} test cases executed</>
+              : <>Recording results in <b className="env-tag">{envName(project, project?.currentEnvId)}</b> · {done} of {executable.length} test cases executed there</>}
           </p>
         </div>
       </header>
       <ReadyBanner />
+      <ReleasedBanner />
       <section className="filters" aria-label="Execution filters">
         <label className="filter search">
           <span>Search</span>
@@ -161,6 +164,9 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
         </div>
       )}
 
+      {project && isReleased(project) && !editing ? (
+        <p className="callout pass">Released to {envName(project, project.currentEnvId)}: no new results are recorded. Past runs below can still be corrected.</p>
+      ) : (
       <form className="panel run-form" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <h3>{editing ? `Edit execution of ${run.executedOn}` : 'Record result'}</h3>
         <fieldset className={`status-pick${errors.status ? ' has-error' : ''}`}>
@@ -187,6 +193,7 @@ function RunPanel({ tc, navigate }: { tc: TestCase; navigate: (t: NavTarget) => 
           <button type="submit" className="btn primary">{editing ? 'Update result' : 'Save result'}</button>
         </div>
       </form>
+      )}
 
       <h3>Execution history ({history.length})</h3>
       {history.length === 0 ? <p className="muted">No runs recorded yet.</p> : (

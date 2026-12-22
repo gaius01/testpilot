@@ -167,6 +167,8 @@ export interface Defect {
   /** Environment (stage) the defect was found in. */
   environmentId: string;
   status: DefectStatus;
+  /** Link to the matching ticket in Jira, Trello, Linear, GitHub… (optional). */
+  ticketUrl: string;
   /** Named remarks, oldest first. Required when a retest closes or reopens the defect. */
   remarks: Remark[];
   evidence?: Attachment;

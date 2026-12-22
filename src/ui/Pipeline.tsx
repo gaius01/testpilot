@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { arrivedAt, envName, envPosition, releaseReadiness, signOffDraft } from '../domain/environments';
+import { arrivedAt, envName, envPosition, isReleased, releaseMove, releaseReadiness, signOffDraft } from '../domain/environments';
 import type { Project } from '../domain/types';
 import { moveToNextEnvironment } from '../store/operations';
 import { Modal, TextArea, TextInput } from './components';
@@ -54,7 +54,7 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
       <StageSteps project={project} />
 
       {final ? (
-        <p className="pipeline-live">✓ {project.name} is in {current.name}.</p>
+        <ReleaseNote project={project} />
       ) : (
         <div className="readiness">
           <div className="readiness-bar" aria-label={`${readiness.passed} of ${readiness.inScope} passed in ${current.name}`}>
@@ -95,6 +95,37 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
       )}
       {moving && next && <MoveDialog project={project} to={next.name} onClose={() => setMoving(false)} />}
     </section>
+  );
+}
+
+/** Release details: when, who moved and approved it, and the sign-off summary. */
+function ReleaseNote({ project }: { project: Project }) {
+  const m = releaseMove(project);
+  return (
+    <div className="pipeline-live">
+      <p>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {fmt(m.at)}</>}. No testing happens in production: the test cases and bugs below are as they were signed off.</p>
+      {m && (
+        <p className="muted small">
+          {m.by && <>Moved by <b>{m.by}</b></>}{m.confirmedBy && <> · approved by <b>{m.confirmedBy}</b></>}
+          {m.note && <span className="sign-off"><br />{m.note}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** On working pages of a released project: nothing more is tested. */
+export function ReleasedBanner() {
+  const { project } = useStore();
+  if (!project || !isReleased(project)) return null;
+  const m = releaseMove(project);
+  return (
+    <div className="callout pass ready-banner" role="status">
+      <span>
+        <b>✓ Released to {envName(project, project.currentEnvId)}{m && <> on {fmt(m.at)}</>}</b>
+        {m?.confirmedBy && <> · approved by {m.confirmedBy}</>}. These test cases and bugs are live; no testing happens in production.
+      </span>
+    </div>
   );
 }
 
@@ -143,7 +174,7 @@ export function MoveDialog({ project, to, onClose }: { project: Project; to: str
     >
       <p>
         Every test case passed in {from} and there are no open defects. {isLast
-          ? <>Moving to <b>{to}</b> marks the project as live.</>
+          ? <>Moving to <b>{to}</b> releases the project: its test cases and bugs are marked as in {to}. No testing happens in {to}, so recording results stops here.</>
           : <>In <b>{to}</b> the same test cases start again as <i>Not executed</i>, so you test the release again there. {from} results are kept.</>}
       </p>
       <p className="hint">Confirm with the developer that the build is deployed to {to} before you move.</p>

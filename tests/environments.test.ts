@@ -5,7 +5,7 @@ import { emptyData, type AppData } from '../src/domain/types';
 import { parseData } from '../src/store/persistence';
 import { TABLES, toRow } from '../src/store/remote';
 import { sampleData, SAMPLE_PROJECT_ID } from '../src/data/sample';
-import { fixedAndRetested, signOffDraft } from '../src/domain/environments';
+import { fixedAndRetested, isReleased, releaseMove, resultsEnvId, signOffDraft } from '../src/domain/environments';
 import {
   addDefectRemark,
   retestDefect,
@@ -44,7 +44,8 @@ describe('environments on a project', () => {
     const existing = { environments: [{ id: 'a', name: 'Dev' }, { id: 'b', name: 'UAT' }, { id: 'c', name: 'Prod' }], currentEnvId: 'b' };
     const renamed = applyEnvironmentNames(['Development', 'User acceptance', 'Staging', 'Prod'], existing);
     expect(renamed).toEqual({ environments: [{ id: 'a', name: 'Development' }, { id: 'b', name: 'User acceptance' }, { id: expect.stringMatching(/^env-/), name: 'Staging' }, { id: 'c', name: 'Prod' }] });
-    expect(applyEnvironmentNames(['Dev'], existing)).toEqual({ error: expect.stringMatching(/already have results/) });
+    expect(applyEnvironmentNames(['Dev', 'UAT'], { ...existing, currentEnvId: 'c' })).toEqual({ error: expect.stringMatching(/already have results/) });
+    expect(applyEnvironmentNames(['Only'], undefined)).toEqual({ error: expect.stringMatching(/at least two/) });
   });
 
   it('normalises data saved before environments existed', () => {
@@ -119,9 +120,23 @@ describe('moving a project to the next environment', () => {
     const final = envPosition(project(prod, projectId));
     expect(final).toMatchObject({ final: true, next: undefined });
     expect(final.current.name).toBe('Production');
-    const again = moveToNextEnvironment(pass(prod, caseId), projectId, SIGN);
+    // Released: nothing is tested in production, and the dashboard keeps showing UAT.
+    const prodProject = project(prod, projectId);
+    expect(isReleased(prodProject)).toBe(true);
+    expect(releaseMove(prodProject)).toMatchObject({ to: 'env-prod', confirmedBy: 'Dev lead' });
+    expect(resultsEnvId(prodProject)).toBe('env-uat');
+    expect(buildReport(prod, projectId).environment.name).toBe('UAT');
+    expect(buildReport(prod, projectId).summary.passed).toBe(1);
+    const prodRun = saveExecution(prod, execInput(caseId, { executedOn: TODAY }), TODAY);
+    expect(prodRun.ok).toBe(false);
+    if (!prodRun.ok) expect(prodRun.errors.testCaseId).toMatch(/no testing happens in production/);
+    const prodBug = saveDefect(prod, defectInput(projectId, { environmentId: 'env-prod' }));
+    expect(prodBug.ok).toBe(false);
+    // Without an environment, a new defect is filed against the last tested one.
+    expect(ok(saveDefect(prod, defectInput(projectId))).data.defects[0].environmentId).toBe('env-uat');
+    const again = moveToNextEnvironment(prod, projectId, SIGN);
     expect(again.ok).toBe(false);
-    if (!again.ok) expect(again.errors.stage).toMatch(/final environment/);
+    if (!again.ok) expect(again.errors.stage).toMatch(/Already released/);
   });
 
   it('ignores deprecated cases but is blocked by any open defect until it is retested and closed', () => {
@@ -180,6 +195,18 @@ describe('retesting a defect', () => {
     const r = ok(retestDefect(data, defectId, { status: 'Failed', remark: 'Still broken on build 2', tester: 'QA', actualResult: 'Still broken', executedOn: TODAY }, TODAY)).data;
     expect(r.defects[0].status).toBe('Reopened');
     expect(fixedAndRetested(r.defects[0], r)).toBe(false);
+  });
+
+  it('cannot retest once the project is released', () => {
+    const { data, projectId, caseId, defectId } = setup();
+    const closed = ok(retestDefect(data, defectId, { status: 'Passed', remark: 'ok', tester: 'QA', executedOn: TODAY }, TODAY)).data;
+    const reopened = ok(saveDefect(closed, { ...closed.defects[0], status: 'Closed' })).data;
+    let d = ok(moveToNextEnvironment(reopened, projectId, SIGN)).data;
+    d = ok(moveToNextEnvironment(pass(d, caseId), projectId, SIGN)).data;
+    const late = ok(saveDefect(d, defectInput(projectId, { bugId: 'BUG-9', status: 'Open' })));
+    const r = retestDefect(late.data, late.id, { status: 'Passed', remark: 'ok', tester: 'QA', executedOn: TODAY }, TODAY);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.status).toMatch(/no testing happens in production/);
   });
 
   it('cannot retest a closed defect; an unlinked defect is closed without a run', () => {

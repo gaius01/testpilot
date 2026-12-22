@@ -46,7 +46,7 @@ export const TABLES: TableSpec[] = [
   {
     table: 'defects',
     key: 'defects',
-    fields: ['id', 'projectId', 'bugId', 'title', 'description', 'module', 'preconditions', 'stepsToReproduce', 'expectedResult', 'actualResult', 'severity', 'priority', 'environment', 'environmentId', 'status', 'remarks', 'evidence', 'testCaseId', 'executionId', 'createdAt', 'updatedAt'],
+    fields: ['id', 'projectId', 'bugId', 'title', 'description', 'module', 'preconditions', 'stepsToReproduce', 'expectedResult', 'actualResult', 'severity', 'priority', 'environment', 'environmentId', 'status', 'remarks', 'ticketUrl', 'evidence', 'testCaseId', 'executionId', 'createdAt', 'updatedAt'],
     optional: ['evidence', 'testCaseId', 'executionId'],
     timestamps: ['createdAt', 'updatedAt'],
   },

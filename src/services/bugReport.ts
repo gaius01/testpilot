@@ -2,6 +2,8 @@
 // with the browser's "Save as PDF", or downloaded as .html to share.
 import type { AppData, Defect, Execution, Severity, TestCase } from '../domain/types';
 import { escapeHtml as e } from './escape';
+import { safeLink } from '../domain/validation';
+import { ticketLabel } from '../domain/tickets';
 
 export interface BugReportItem {
   defect: Defect;
@@ -63,6 +65,7 @@ h1{margin:6px 0 14px;font-size:22px;line-height:1.3;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22)}
 .chip b{font-weight:500;opacity:.75}
+.chip.ticket{color:#fff;text-decoration:none}
 .chip.sev{background:var(--sev);border-color:transparent}
 .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
 .st-new,.st-open,.st-reopened{color:#fecaca}.st-in-progress{color:#fde68a}.st-fixed,.st-ready-for-retest{color:#bfdbfe}.st-closed{color:#bbf7d0}.st-rejected{color:#e5e7eb}
@@ -122,6 +125,7 @@ function sheet(item: BugReportItem, projectName: string, generated: string): str
     <span class="chip sev"><b>Severity</b>${e(d.severity)}</span>
     <span class="chip"><b>Priority</b>${e(d.priority)}</span>
     <span class="chip st-${cls(d.status)}"><span class="dot"></span>${e(d.status)}</span>
+    ${safeLink(d.ticketUrl) ? `<a class="chip ticket" href="${e(safeLink(d.ticketUrl))}" target="_blank" rel="noopener noreferrer"><b>Ticket</b>${e(ticketLabel(d.ticketUrl))} ↗</a>` : ''}
   </div>
 </header>
 <dl class="meta">${meta.map(([k, v]) => `<div><dt>${e(k)}</dt><dd>${e(v) || '—'}</dd></div>`).join('')}</dl>

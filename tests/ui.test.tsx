@@ -167,7 +167,8 @@ describe('Defects and reports pages', () => {
     const user = renderApp(sampleData(), 'defects');
     await user.selectOptions(screen.getByLabelText('Severity'), 'Critical');
     const rows = screen.getAllByRole('row').slice(1);
-    expect(rows.map((r) => r.querySelector('td')!.textContent)).toEqual(['BUG-001', 'BUG-006']);
+    expect(rows.map((r) => r.querySelector('td')!.firstChild!.textContent)).toEqual(['BUG-001', 'BUG-006']);
+    expect(within(rows[1]).getByRole('link', { name: 'SHOP-142 ↗' })).toHaveAttribute('href', 'https://jira.example.com/browse/SHOP-142');
   });
 
   it('shows the execution summary and history', () => {

@@ -221,6 +221,7 @@ function defect(
     projectId: P,
     environmentId: 'env-dev',
     remarks: [],
+    ticketUrl: '',
     bugId: `BUG-${String(n).padStart(3, '0')}`,
     module: tc.module,
     preconditions: tc.preconditions,
@@ -272,6 +273,7 @@ const defects: Defect[] = [
     description: 'Input validation missing on amount; unhandled exception leaks internal details.',
     actualResult: 'HTTP 500 with Java stack trace in the response body.',
     severity: 'Critical', priority: 'High', status: 'New',
+    ticketUrl: 'https://jira.example.com/browse/SHOP-142',
     environment: 'STAGING API v2 (build 2.4.0-rc1), Postman 11',
   }),
   {
@@ -290,6 +292,7 @@ const defects: Defect[] = [
     environment: env,
     environmentId: 'env-dev',
     remarks: [],
+    ticketUrl: '',
     status: 'Open',
     createdAt: '2026-12-12T15:00:00.000Z',
     updatedAt: '2026-12-12T15:00:00.000Z',

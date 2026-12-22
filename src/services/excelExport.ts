@@ -23,7 +23,7 @@ export const HISTORY_HEADERS = [
 export const DEFECT_HEADERS = [
   'Bug ID', 'Defect Title', 'Description', 'Module', 'Preconditions', 'Steps to Reproduce',
   'Expected Result', 'Actual Result', 'Severity', 'Priority', 'Environment', 'Evidence', 'Defect Status',
-  'Linked Test Case', 'Raised On',
+  'Linked Test Case', 'Ticket', 'Raised On',
 ] as const;
 
 const STATUS_FILL: Record<RunStatus, string> = {
@@ -133,9 +133,9 @@ function addDefectsSheet(wb: ExcelJS.Workbook, r: ReportModel, data: AppData) {
   const rows = r.defects.map((d) => [
     d.bugId, d.title, d.description, d.module, d.preconditions, d.stepsToReproduce, d.expectedResult,
     d.actualResult, d.severity, d.priority, d.environment, d.evidence?.name ?? '', d.status, caseId(d.testCaseId),
-    d.createdAt.slice(0, 10),
+    d.ticketUrl, d.createdAt.slice(0, 10),
   ]);
-  addTable(wb, 'Defects', DEFECT_HEADERS, rows, [10, 40, 40, 18, 25, 40, 35, 35, 10, 10, 30, 18, 15, 16, 12]);
+  addTable(wb, 'Defects', DEFECT_HEADERS, rows, [10, 40, 40, 18, 25, 40, 35, 35, 10, 10, 30, 18, 15, 16, 30, 12]);
 }
 
 /** Workbook with the project's test case definitions. */

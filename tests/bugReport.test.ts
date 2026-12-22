@@ -53,3 +53,12 @@ describe('bug report remarks and QA engineer', () => {
     expect(html).toContain('Retest passed in Dev');
   });
 });
+
+describe('bug report ticket link', () => {
+  it('links the ticket only when it is a web link', () => {
+    const { data, projectId } = projectWithCase();
+    const r = ok(saveDefect(data, defectInput(projectId, { ticketUrl: 'https://acme.atlassian.net/browse/APP-7' })));
+    expect(generateBugReportHtml(bugReportItems(r.data, r.data.defects), 'Demo')).toContain('href="https://acme.atlassian.net/browse/APP-7"');
+    expect(saveDefect(data, defectInput(projectId, { ticketUrl: 'javascript:alert(1)' })).ok).toBe(false);
+  });
+});

@@ -8,7 +8,7 @@ import { ProjectForm, type NavTarget } from '../App';
 import { ConfirmDelete, Empty, FilterSelect } from '../components';
 import { useStore } from '../store';
 import { Pipeline } from '../Pipeline';
-import { envPosition } from '../../domain/environments';
+import { resultsEnvId, testedEnvironments } from '../../domain/environments';
 
 const BAR: Record<RunStatus, string> = { Passed: 'var(--pass)', Failed: 'var(--fail)', Blocked: 'var(--block)', 'Not Executed': 'var(--none)' };
 const SEV_COLOUR: Record<string, string> = { Critical: 'var(--fail)', Major: '#f97316', Minor: 'var(--block)', Trivial: 'var(--none)' };
@@ -21,8 +21,8 @@ export function Overview({ navigate, onNewProject }: { navigate: (t: NavTarget) 
   const [moduleError, setModuleError] = useState<string>();
   const [viewEnv, setViewEnv] = useState<string>('');
   // Environments the project has reached: results exist only for these.
-  const reached = project ? project.environments.slice(0, envPosition(project).index + 1) : [];
-  const envId = reached.some((e) => e.id === viewEnv) ? viewEnv : project?.currentEnvId;
+  const reached = project ? testedEnvironments(project) : [];
+  const envId = reached.some((e) => e.id === viewEnv) ? viewEnv : project ? resultsEnvId(project) : undefined;
 
   const slice = useMemo(() => projectSlice(data, projectId, envId), [data, projectId, envId]);
   const modules = useMemo(() => moduleList(data, projectId), [data, projectId]);
