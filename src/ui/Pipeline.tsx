@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { arrivedAt, envName, envPosition, releaseReadiness } from '../domain/environments';
+import { arrivedAt, envName, envPosition, releaseReadiness, signOffDraft } from '../domain/environments';
 import type { Project } from '../domain/types';
 import { moveToNextEnvironment } from '../store/operations';
 import { Modal, TextArea, TextInput } from './components';
@@ -86,8 +86,8 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
           <ul>
             {[...project.stageHistory].reverse().map((m) => (
               <li key={m.at}>
-                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · by {m.by}</>}
-                {m.note && <div className="muted small">{m.note}</div>}
+                <b>{envName(project, m.from)} → {envName(project, m.to)}</b> · {fmt(m.at)}{m.by && <> · moved by {m.by}</>}{m.confirmedBy && <> · confirmed by {m.confirmedBy}</>}
+                {m.note && <div className="muted small sign-off">{m.note}</div>}
               </li>
             ))}
           </ul>
@@ -98,16 +98,35 @@ export function Pipeline({ navigate }: { navigate: (page: 'execution' | 'defects
   );
 }
 
-function MoveDialog({ project, to, onClose }: { project: Project; to: string; onClose: () => void }) {
-  const { apply, account } = useStore();
+/** Shown on working pages once nothing blocks the move, so testers don't have to go back to the Overview. */
+export function ReadyBanner() {
+  const { data, project, projectId } = useStore();
+  const [moving, setMoving] = useState(false);
+  const ready = useMemo(() => releaseReadiness(data, projectId).ready, [data, projectId]);
+  if (!project || !ready) return null;
+  const { current, next } = envPosition(project);
+  if (!next) return null;
+  return (
+    <div className="callout pass ready-banner" role="status">
+      <span><b>Everything passed in {current.name} and all bugs are closed.</b> Add a sign-off summary and move the project to {next.name}.</span>
+      <button className="btn primary" onClick={() => setMoving(true)}>Move to {next.name} →</button>
+      {moving && <MoveDialog project={project} to={next.name} onClose={() => setMoving(false)} />}
+    </div>
+  );
+}
+
+export function MoveDialog({ project, to, onClose }: { project: Project; to: string; onClose: () => void }) {
+  const { data, apply, account } = useStore();
   const [by, setBy] = useState(account?.kind === 'cloud' ? account.email : '');
-  const [note, setNote] = useState('');
+  const [confirmedBy, setConfirmedBy] = useState('');
+  const [note, setNote] = useState(() => signOffDraft(data, project.id));
   const [error, setError] = useState<string>();
   const from = envPosition(project).current.name;
   const isLast = project.environments[project.environments.length - 1].name === to;
 
   const submit = () => {
-    const r = apply((d) => moveToNextEnvironment(d, project.id, { by, note }), `${project.name} moved to ${to}`);
+    if (!note.trim()) return setError('Add a sign-off summary of what was tested and confirmed');
+    const r = apply((d) => moveToNextEnvironment(d, project.id, { by, confirmedBy, note }), `${project.name} moved to ${to}`);
     if (r.errors) return setError(Object.values(r.errors).join('\n'));
     onClose();
   };
@@ -126,8 +145,9 @@ function MoveDialog({ project, to, onClose }: { project: Project; to: string; on
       <p className="hint">Confirm with the developer that the build is deployed to {to} before you move.</p>
       {error && <div className="form-error" role="alert" style={{ whiteSpace: 'pre-line' }}>{error}</div>}
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <TextInput label="Moved by" value={by} onChange={setBy} wide />
-        <TextArea label="Note" value={note} onChange={setNote} rows={2} placeholder={`e.g. Developer confirmed ${to} deploy of build 2.4.1`} />
+        <TextInput label="Moved by" value={by} onChange={setBy} />
+        <TextInput label="Confirmed by (developer)" value={confirmedBy} onChange={setConfirmedBy} placeholder="e.g. A. Mensah" />
+        <TextArea label="Sign-off summary" value={note} onChange={setNote} rows={4} required placeholder={`What was tested in ${from} and confirmed before moving to ${to}`} />
         <button type="submit" hidden />
       </form>
     </Modal>

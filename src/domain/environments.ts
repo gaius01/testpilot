@@ -132,3 +132,25 @@ export function applyEnvironmentNames(
     ),
   };
 }
+
+/**
+ * A defect that was closed after its linked test case passed a later run: shown as
+ * "Fixed & retested" so it is clear the case once failed but now passes.
+ */
+export function fixedAndRetested(d: Defect, data: Pick<AppData, 'executions'>): boolean {
+  if (d.status !== 'Closed' || !d.testCaseId) return false;
+  return data.executions.some((e) => e.testCaseId === d.testCaseId && e.status === 'Passed' && e.recordedAt >= d.createdAt);
+}
+
+/** Pre-filled sign-off summary for a move, listing what was tested and which bugs were fixed. */
+export function signOffDraft(data: AppData, projectId: string): string {
+  const project = data.projects.find((p) => p.id === projectId);
+  if (!project) return '';
+  const { current } = envPosition(project);
+  const r = releaseReadiness(data, projectId);
+  const fixed = data.defects.filter((d) => d.projectId === projectId && d.environmentId === current.id && fixedAndRetested(d, data));
+  const lines = [`All ${r.inScope} test case${r.inScope === 1 ? '' : 's'} passed in ${current.name}.`];
+  if (fixed.length) lines.push(`Fixed and retested: ${fixed.map((d) => d.bugId).join(', ')}.`);
+  lines.push('No open defects.');
+  return lines.join(' ');
+}

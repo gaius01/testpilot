@@ -71,8 +71,11 @@ export interface StageMove {
   to: string;
   /** ISO timestamp of the move. */
   at: string;
+  /** Who moved it (the tester). */
   by: string;
-  /** e.g. "Developer confirmed the UAT deploy on Slack". */
+  /** Who confirmed the release, usually the developer. */
+  confirmedBy?: string;
+  /** Sign-off summary, e.g. "All 24 cases passed in Dev; BUG-003 fixed and retested". */
   note: string;
 }
 

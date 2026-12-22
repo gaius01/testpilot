@@ -8,7 +8,9 @@ import { deleteDefect, moduleList, saveDefect } from '../../store/operations';
 import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
-import { envName } from '../../domain/environments';
+import { envName, fixedAndRetested } from '../../domain/environments';
+import { RetestDialog } from '../Retest';
+import { ReadyBanner } from '../Pipeline';
 import { BugReport } from '../BugReport';
 
 const SEVERITY_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
@@ -21,6 +23,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
   const [editing, setEditing] = useState<Partial<Defect> | null>(null);
   const [viewId, setViewId] = useState<string | null>(focus?.defectId ?? null);
   const [reportIds, setReportIds] = useState<string[] | null>(null);
+  const [retesting, setRetesting] = useState<Defect | null>(null);
   useEffect(() => {
     if (focus?.defectId) setViewId(focus.defectId);
   }, [focus]);
@@ -58,6 +61,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           <button className="btn primary" onClick={() => setEditing({ projectId, severity: 'Major', priority: 'Medium', status: 'New' })}>+ New defect</button>
         </div>
       </header>
+      <ReadyBanner />
       <section className="filters" aria-label="Defect filters">
         <label className="filter search">
           <span>Search</span>
@@ -91,7 +95,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
               {rows.map((d) => (
                 <tr key={d.id} onClick={() => setViewId(d.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewId(d.id)}>
                   <td className="mono">{d.bugId}</td>
-                  <td className="wrap">{d.title}</td>
+                  <td className="wrap">{d.title}{fixedAndRetested(d, data) && <> <span className="tag ok">✓ Fixed &amp; retested</span></>}</td>
                   <td>{envName(project, d.environmentId)}</td>
                   <td>{d.module}</td>
                   <td><Badge value={d.severity} /></td>
@@ -116,6 +120,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
               <DeleteDefect d={viewing} onDone={() => setViewId(null)} />
               <span className="spacer" />
               <button className="btn" onClick={() => setReportIds([viewing.id])}>Bug report / PDF</button>
+              {OPEN_DEFECT_STATUSES.includes(viewing.status) && <button className="btn" onClick={() => { setRetesting(viewing); setViewId(null); }}>Retest</button>}
               <button className="btn primary" onClick={() => { setEditing(viewing); setViewId(null); }}>Edit</button>
             </>
           }
@@ -126,7 +131,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
             <Detail label="Found in" value={envName(project, viewing.environmentId)} />
             <Detail label="Severity" value={<Badge value={viewing.severity} />} />
             <Detail label="Priority" value={<Badge value={viewing.priority} />} />
-            <Detail label="Status" value={<Badge value={viewing.status} />} />
+            <Detail label="Status" value={<><Badge value={viewing.status} />{fixedAndRetested(viewing, data) && <> <span className="tag ok">✓ Fixed &amp; retested</span></>}</>} />
             <Detail label="Linked test case" value={viewing.testCaseId ? <button className="link mono" onClick={() => navigate({ page: 'cases', caseId: viewing.testCaseId })}>{caseIdOf(viewing.testCaseId)}</button> : undefined} />
           </dl>
           <dl className="details stacked-details">
@@ -141,6 +146,7 @@ export function Defects({ navigate, focus }: { navigate: (t: NavTarget) => void;
           </dl>
         </Modal>
       )}
+      {retesting && <RetestDialog defect={retesting} onClose={() => { setViewId(retesting.id); setRetesting(null); }} />}
       {reportIds && (
         <BugReport
           defectIds={reportIds}

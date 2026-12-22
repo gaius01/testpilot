@@ -7,6 +7,7 @@ import { sampleData } from '../src/data/sample';
 import { emptyData, type AppData } from '../src/domain/types';
 import { STORAGE_KEY } from '../src/store/persistence';
 import { projectWithCase } from './fixtures';
+import { saveDefect, saveExecution } from '../src/store/operations';
 
 function renderApp(data: AppData = sampleData(), page = 'overview') {
   window.history.replaceState(null, '', `#/${page}`);
@@ -258,13 +259,58 @@ describe('Release pipeline', () => {
     expect(screen.getByText('✓ Ready to move to UAT.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Move to UAT →' }));
     const dialog = screen.getByRole('dialog', { name: 'Move to UAT' });
-    await user.type(within(dialog).getByLabelText('Note'), 'Developer deployed build 1.0.1');
+    const summary = within(dialog).getByLabelText(/Sign-off summary/);
+    expect(summary).toHaveValue('All 1 test case passed in Dev. No open defects.');
+    await user.clear(summary);
+    await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
+    expect(within(dialog).getByText(/Add a sign-off summary/)).toBeInTheDocument();
+    await user.type(summary, 'Developer deployed build 1.0.1');
+    await user.type(within(dialog).getByLabelText(/Confirmed by/), 'A. Mensah');
     await user.click(within(dialog).getByRole('button', { name: 'Move to UAT' }));
 
     const p = stored().projects.find((x) => x.id === projectId)!;
     expect(p.currentEnvId).toBe('env-uat');
-    expect(p.stageHistory[0].note).toBe('Developer deployed build 1.0.1');
+    expect(p.stageHistory[0]).toMatchObject({ note: 'Developer deployed build 1.0.1', confirmedBy: 'A. Mensah' });
     expect(screen.getByRole('button', { name: 'Move to Production →' })).toBeDisabled();
     expect(screen.getByText(/1 not executed yet/)).toBeInTheDocument();
+  });
+});
+
+describe('Retesting a bug from the Defects page', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('passes the retest, tags the bug and case as fixed, then offers the move with a summary', async () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const failed = saveExecution(data, { testCaseId: caseId, status: 'Failed', actualResult: 'Error 500', notes: '', tester: 'QA', executedOn: '2026-12-01' }, '2026-12-21');
+    if (!failed.ok) throw new Error('setup');
+    const bug = saveDefect(failed.data, { projectId, testCaseId: caseId, executionId: failed.id, bugId: 'BUG-001', title: 'Login error', description: '', module: 'Login', preconditions: '', stepsToReproduce: '1. Log in', expectedResult: 'Dashboard', actualResult: 'Error 500', severity: 'Major', priority: 'High', environment: 'Chrome', status: 'Ready for Retest' });
+    if (!bug.ok) throw new Error('setup');
+
+    const user = renderApp(bug.data, 'defects');
+    expect(screen.queryByRole('button', { name: 'Move to UAT →' })).not.toBeInTheDocument();
+    await user.click(screen.getByText('BUG-001'));
+    await user.click(screen.getByRole('button', { name: 'Retest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Retest BUG-001' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save retest' }));
+    expect(within(dialog).getByText('Choose Passed or Failed')).toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText(/Passed – bug is fixed/));
+    await user.click(within(dialog).getByRole('button', { name: 'Save retest' }));
+
+    const saved = stored();
+    expect(saved.defects[0].status).toBe('Closed');
+    const runs = saved.executions.filter((e) => e.testCaseId === caseId);
+    expect(runs.map((r) => r.status)).toEqual(['Failed', 'Passed']);
+    expect(runs[1]).toMatchObject({ environmentId: 'env-dev', notes: 'Retest of BUG-001' });
+    expect(screen.getAllByText('✓ Fixed & retested').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Move to UAT →' }));
+    const move = screen.getByRole('dialog', { name: 'Move to UAT' });
+    expect(within(move).getByLabelText(/Sign-off summary/)).toHaveValue('All 1 test case passed in Dev. Fixed and retested: BUG-001. No open defects.');
+    await user.click(within(move).getByRole('button', { name: 'Move to UAT' }));
+    expect(stored().projects[0].currentEnvId).toBe('env-uat');
+
+    await user.click(screen.getByRole('link', { name: /Test Cases/ }));
+    expect(screen.getByText('✓ Bug fixed: BUG-001')).toBeInTheDocument();
   });
 });

@@ -10,7 +10,8 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, Field, FilterSelect, Modal, Select, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { ImportCases } from '../ImportCases';
-import { envName } from '../../domain/environments';
+import { envName, fixedAndRetested } from '../../domain/environments';
+import { OPEN_DEFECT_STATUSES } from '../../domain/types';
 
 const byCaseId = (a: TestCase, b: TestCase) => a.caseId.localeCompare(b.caseId, undefined, { numeric: true });
 
@@ -83,7 +84,7 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
                   <td><Badge value={c.priority} /></td>
                   <td>{c.type}</td>
                   <td>{c.status}</td>
-                  <td><Badge value={latest.get(c.id)?.status ?? NOT_EXECUTED} /></td>
+                  <td><Badge value={latest.get(c.id)?.status ?? NOT_EXECUTED} /><BugTag caseId={c.id} /></td>
                 </tr>
               ))}
             </tbody>
@@ -109,6 +110,18 @@ export function TestCases({ navigate, focus }: { navigate: (t: NavTarget) => voi
       {editing && <CaseForm initial={editing} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); setViewId(id); }} />}
     </div>
   );
+}
+
+/** Shows whether a case has an open bug, or had one that was fixed and retested. */
+function BugTag({ caseId }: { caseId: string }) {
+  const { data } = useStore();
+  const defects = data.defects.filter((d) => d.testCaseId === caseId);
+  if (!defects.length) return null;
+  const open = defects.filter((d) => OPEN_DEFECT_STATUSES.includes(d.status));
+  if (open.length) return <div><span className="tag bad" title={open.map((d) => d.bugId).join(', ')}>Open bug{open.length > 1 ? 's' : ''}: {open.map((d) => d.bugId).join(', ')}</span></div>;
+  const fixed = defects.filter((d) => fixedAndRetested(d, data));
+  if (fixed.length) return <div><span className="tag ok" title="This case failed, the bug was fixed and the retest passed">✓ Bug fixed: {fixed.map((d) => d.bugId).join(', ')}</span></div>;
+  return null;
 }
 
 function CaseDetail({ tc, onClose, onEdit, onDuplicate, navigate }: { tc: TestCase; onClose: () => void; onEdit: () => void; onDuplicate: () => void; navigate: (t: NavTarget) => void }) {

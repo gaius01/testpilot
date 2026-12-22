@@ -11,6 +11,7 @@ import type { NavTarget } from '../App';
 import { Badge, ConfirmDelete, Detail, Empty, EvidenceInput, EvidenceLink, Field, FilterSelect, TextArea, TextInput } from '../components';
 import { useStore } from '../store';
 import { DefectForm } from './Defects';
+import { ReadyBanner } from '../Pipeline';
 
 const TESTER_KEY = 'testpilot:tester';
 
@@ -44,6 +45,7 @@ export function Execution({ navigate, focus }: { navigate: (t: NavTarget) => voi
           </p>
         </div>
       </header>
+      <ReadyBanner />
       <section className="filters" aria-label="Execution filters">
         <label className="filter search">
           <span>Search</span>

@@ -5,7 +5,9 @@ import { emptyData, type AppData } from '../src/domain/types';
 import { parseData } from '../src/store/persistence';
 import { TABLES, toRow } from '../src/store/remote';
 import { sampleData, SAMPLE_PROJECT_ID } from '../src/data/sample';
+import { fixedAndRetested, signOffDraft } from '../src/domain/environments';
 import {
+  retestDefect,
   closeRetestedDefects,
   moveToNextEnvironment,
   saveDefect,
@@ -138,5 +140,51 @@ describe('moving a project to the next environment', () => {
     const { data, projectId } = projectWithCase();
     const r = saveDefect(data, defectInput(projectId, { environmentId: 'env-nowhere' }));
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('retesting a defect', () => {
+  const setup = (status: 'Ready for Retest' | 'Closed' = 'Ready for Retest') => {
+    const { data, projectId, caseId } = projectWithCase();
+    const failed = ok(saveExecution(data, execInput(caseId, { status: 'Failed', actualResult: 'Error', executedOn: '2026-12-01' }), TODAY));
+    const bug = ok(saveDefect(failed.data, defectInput(projectId, { testCaseId: caseId, executionId: failed.id, status })));
+    return { data: bug.data, projectId, caseId, defectId: bug.id };
+  };
+
+  it('a passing retest records a run in the current environment and closes the defect', () => {
+    const { data, projectId, caseId, defectId } = setup();
+    expect(fixedAndRetested(data.defects[0], data)).toBe(false);
+    const r = ok(retestDefect(data, defectId, { status: 'Passed', executedOn: TODAY, tester: 'QA' }, TODAY)).data;
+    const d = r.defects.find((x) => x.id === defectId)!;
+    expect(d.status).toBe('Closed');
+    expect(fixedAndRetested(d, r)).toBe(true);
+    expect(r.executions.filter((e) => e.testCaseId === caseId).map((e) => e.status)).toEqual(['Failed', 'Passed']);
+    expect(releaseReadiness(r, projectId).ready).toBe(true);
+    expect(signOffDraft(r, projectId)).toBe('All 1 test case passed in Dev. Fixed and retested: BUG-001. No open defects.');
+  });
+
+  it('a failing retest needs an actual result and reopens the defect', () => {
+    const { data, defectId } = setup();
+    const missing = retestDefect(data, defectId, { status: 'Failed', executedOn: TODAY }, TODAY);
+    expect(missing.ok).toBe(false);
+    const r = ok(retestDefect(data, defectId, { status: 'Failed', actualResult: 'Still broken', executedOn: TODAY }, TODAY)).data;
+    expect(r.defects[0].status).toBe('Reopened');
+    expect(fixedAndRetested(r.defects[0], r)).toBe(false);
+  });
+
+  it('cannot retest a closed defect; an unlinked defect is closed without a run', () => {
+    const closed = setup('Closed');
+    expect(retestDefect(closed.data, closed.defectId, { status: 'Passed', executedOn: TODAY }, TODAY).ok).toBe(false);
+    const { data, projectId } = projectWithCase();
+    const bug = ok(saveDefect(data, defectInput(projectId, { status: 'Open' })));
+    const r = ok(retestDefect(bug.data, bug.id, { status: 'Passed', executedOn: TODAY }, TODAY)).data;
+    expect(r.defects[0].status).toBe('Closed');
+    expect(r.executions).toHaveLength(0);
+  });
+
+  it('records who confirmed the move', () => {
+    const { data, projectId, caseId } = projectWithCase();
+    const moved = ok(moveToNextEnvironment(pass(data, caseId), projectId, { by: 'QA', confirmedBy: 'Dev lead', note: 'ok' })).data;
+    expect(project(moved, projectId).stageHistory[0]).toMatchObject({ by: 'QA', confirmedBy: 'Dev lead', note: 'ok' });
   });
 });

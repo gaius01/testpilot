@@ -10,6 +10,7 @@ import {
   type ValidationErrors,
 } from '../domain/validation';
 import { applyEnvironmentNames, envPosition, releaseReadiness } from '../domain/environments';
+import { OPEN_DEFECT_STATUSES } from '../domain/types';
 import { DEFAULT_ENVIRONMENTS, type AppData, type Defect, type Execution, type Project, type TestCase } from '../domain/types';
 
 export type OpResult =
@@ -110,7 +111,7 @@ export function addModule(data: AppData, projectId: string, module: string): OpR
 export function moveToNextEnvironment(
   data: AppData,
   projectId: string,
-  details: { by?: string; note?: string } = {},
+  details: { by?: string; confirmedBy?: string; note?: string } = {},
   now: Date = new Date(),
 ): OpResult {
   const project = data.projects.find((p) => p.id === projectId);
@@ -123,7 +124,14 @@ export function moveToNextEnvironment(
     currentEnvId: next.id,
     stageHistory: [
       ...project.stageHistory,
-      { from: current.id, to: next.id, at: now.toISOString(), by: details.by?.trim() ?? '', note: details.note?.trim() ?? '' },
+      {
+        from: current.id,
+        to: next.id,
+        at: now.toISOString(),
+        by: details.by?.trim() ?? '',
+        ...(details.confirmedBy?.trim() ? { confirmedBy: details.confirmedBy.trim() } : {}),
+        note: details.note?.trim() ?? '',
+      },
     ],
   };
   return { ok: true, id: projectId, data: { ...data, projects: data.projects.map((p) => (p.id === projectId ? updated : p)) } };
@@ -345,6 +353,46 @@ export function closeRetestedDefects(data: AppData, testCaseId: string): OpResul
     ok: true,
     id: testCaseId,
     data: { ...data, defects: data.defects.map((d) => (ids.has(d.id) ? { ...d, status: 'Closed', updatedAt: ts } : d)) },
+  };
+}
+
+export interface RetestInput {
+  status: 'Passed' | 'Failed';
+  actualResult?: string;
+  notes?: string;
+  tester?: string;
+  executedOn: string;
+}
+
+/**
+ * Retests an open defect. The result is recorded as a run of the linked test case in
+ * the current environment; Passed closes the defect, Failed reopens it.
+ */
+export function retestDefect(data: AppData, defectId: string, input: RetestInput, today: string = todayIso()): OpResult {
+  const defect = data.defects.find((d) => d.id === defectId);
+  if (!defect) return fail({ id: 'Defect not found' });
+  if (!OPEN_DEFECT_STATUSES.includes(defect.status)) return fail({ status: `${defect.bugId} is already ${defect.status}` });
+  let next = data;
+  if (defect.testCaseId) {
+    const run = saveExecution(data, {
+      testCaseId: defect.testCaseId,
+      projectId: defect.projectId,
+      status: input.status,
+      actualResult: input.actualResult ?? '',
+      notes: input.notes?.trim() || `Retest of ${defect.bugId}`,
+      tester: input.tester ?? '',
+      executedOn: input.executedOn,
+    }, today);
+    if (!run.ok) return run;
+    next = run.data;
+  } else if (input.status === 'Failed' && !input.actualResult?.trim()) {
+    return fail({ actualResult: 'Actual Result is required when a retest fails' });
+  }
+  const status = input.status === 'Passed' ? 'Closed' : 'Reopened';
+  return {
+    ok: true,
+    id: defectId,
+    data: { ...next, defects: next.defects.map((d) => (d.id === defectId ? { ...d, status, updatedAt: nowIso() } : d)) },
   };
 }
 
