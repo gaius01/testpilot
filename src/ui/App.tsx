@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { saveProject } from '../store/operations';
 import { useStore } from './store';
-import { Modal, TextArea, TextInput } from './components';
+import { Credit, Modal, TextArea, TextInput } from './components';
 import { Overview } from './pages/Overview';
 import { TestCases } from './pages/TestCases';
 import { Execution } from './pages/Execution';
@@ -119,7 +119,10 @@ export function App() {
         </nav>
         <AccountBox account={account} saving={saving} />
       </aside>
-      <main className="content">{body}</main>
+      <div className="content-col">
+        <main className="content">{body}</main>
+        <Credit />
+      </div>
       {modals}
     </div>
   );

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { OPEN_DEFECT_STATUSES, type Project } from '../domain/types';
 import { envName, isReleased } from '../domain/environments';
 import { useStore } from './store';
+import { Credit } from './components';
 
 /** Two letters for a project's tile, e.g. "ShopEase Web Store" -> "SW". */
 export function initials(name: string): string {
@@ -95,6 +96,7 @@ export function ProjectPicker({ onOpen, onNew, onImport }: { onOpen: () => void;
         </ul>
         <button className="picker-link picker-import" onClick={onImport}>…or create a project from a test case file or AI output</button>
       </main>
+      <Credit />
     </div>
   );
 }

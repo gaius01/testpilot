@@ -73,6 +73,10 @@ export function Badge({ value }: { value: string }) {
   return <span className={`badge b-${value.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{value}</span>;
 }
 
+export function Credit() {
+  return <footer className="credit">Developed by Gaius Isaac</footer>;
+}
+
 export function Modal({ title, onClose, children, footer, size }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'lg' | 'xl' }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

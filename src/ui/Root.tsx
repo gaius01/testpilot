@@ -5,6 +5,7 @@ import { RemoteBackend, describeError } from '../store/remote';
 import type { AppData } from '../domain/types';
 import { App } from './App';
 import { StoreProvider } from './store';
+import { Credit } from './components';
 
 const DEMO_KEY = 'testpilot:demo';
 
@@ -229,6 +230,7 @@ export function AuthScreen({
           </div>
         )}
       </div>
+      <Credit />
     </div>
   );
 }
